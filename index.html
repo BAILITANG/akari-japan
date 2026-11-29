@@ -2195,7 +2195,7 @@ wins.forEach((v,k)=>g+=`<rect class="win ${litSet.has(k)?'on':''}" x="${v[0].toF
 g+=`<text x="${cx}" y="${Y-10}" text-anchor="middle" font-size="14" font-weight="700" fill="${wx().struck[n.id]?'#8a8fa0':h.cr?'#c45b86':mainLit?'#ffe3a3':'#3a4266'}" style="font-family:var(--serif)" lang="ja">${mainLit?esc(n.label||n.word):ln?'…':'？'}${wx().struck[n.id]?'⚡':''}</text>`;
 if(h.cr)g+=`<path d="M${X+6} ${Y+12} L${X+W*.5} ${Y+H*.4} L${X+W*.32} ${Y+H*.6} L${X+W-6} ${Y+H-10}" stroke="#c45b86" stroke-width="2" fill="none"/>`;
 g+=struckSVG(n,X,Y,W,H,G);st+=g+'</g>';ex.push([cx+PX-45,Y-28,90,24]);});
-const gs=wi===0?n5Lamps():BY_WORLD[wi].grammar;gs.forEach((id,k)=>{const x=30+k*(860/(gs.length-1)),l=learned(id);
+const gs=wi===0?n5Lamps():BY_WORLD[wi].grammar.filter(id=>!ITEMS[id].hb);gs.forEach((id,k)=>{const x=30+k*(860/(gs.length-1)),l=learned(id);
 st+=`<g style="cursor:pointer" onclick="openGrammarSheet('${id}')"><rect x="${x-10}" y="${G-46}" width="20" height="56" fill="transparent"/><line class="lampp" x1="${x}" y1="${G+8}" x2="${x}" y2="${G-34}"/><line class="lampp" x1="${x}" y1="${G-34}" x2="${x+7}" y2="${G-34}"/><circle class="lamph ${l?'on':''}" cx="${x+7}" cy="${G-30}" r="4.5"/></g>`;});
 w.npcs.forEach(npc=>{if(wi===0&&npc.place&&!n5Met(npc.place))return;const ids=NPC_LINES[npc.id],ln=ids.filter(learned).length,h=heart(npc.id),lit=ln>0&&!h.cr,X=npc.x,B=318;
 const name=ln?(h.cr?'记忆受损':npc.name.split('（')[0]):'？？？';
@@ -7181,6 +7181,64 @@ ${r.k==='no'?`<div class="story">教室的门还没进过。先在剧情闯关�
  $('gkTest').onclick=()=>{closeSheet();openTest();};
  $('gkUp').onclick=()=>{closeSheet();openTest();const b=$('tUp');if(b)b.click();};
  $('gkRev').onclick=()=>{closeSheet();startReview();};};
+
+/* HELP5:BEGIN —— 帮苏阿姨干活：不收礼，但帮忙她记账。每天全对一次 +1 好感 */
+(function(){
+const NP='npc_n5_3',NODE='n5a_apart';
+const CH={
+post:{ic:'📮',t:'分信箱',jp:'手紙を、みんなのポストに入れてください。',zh:'请把信放进大家的信箱。',q:[
+ {s:'信封上写着「201 田中様」。',jp:'この手紙は、＿＿の手紙ですか。',q:'想问"这是谁的信"，空里填？',o:['だれ','どこ','なに','いつ'],why:'问"谁"用「だれ」；「どこ」问地方，「なに」问东西，「いつ」问时间。'},
+ {s:'你拿着信找 201 号房。',jp:'201号室は、二階です。',q:'201 号房在哪？',o:['二楼','一楼','两间房','二号门'],why:'「二階（にかい）」＝二楼，「階」就是楼层。'},
+ {s:'有一张没写房号的卡片。',jp:'それは、はがきですね。名前を見てください。',q:'「はがき」是？',o:['明信片','邮票','信封','包裹'],why:'「はがき」＝明信片；邮票是「切手」，信封是「封筒」。'},
+ {s:'最后一封是寄给苏阿姨自己的。',jp:'あ、それは私＿＿手紙です。',q:'空里填？',o:['の','が','を','に'],why:'名词接名词表示"谁的"，用「の」：私の手紙＝我的信。'}]},
+gomi:{ic:'🗑️',t:'倒垃圾',jp:'明日の朝、ゴミを出してくれる？',zh:'明天早上，帮我把垃圾拿出去好吗？',q:[
+ {s:'苏阿姨指着窗外：垃圾站就在公园边上。',jp:'ゴミ置き場は、公園の＿＿です。',q:'"在公园旁边"，空里填？',o:['となり','うえ','なか','した'],why:'「となり」＝旁边、隔壁；「うえ」上面，「なか」里面，「した」下面。'},
+ {s:'墙上贴着收垃圾的日子。明天是星期二。',jp:'燃えるゴミは、月曜日と木曜日です。',q:'可燃垃圾明天能扔吗？',o:['不能，要等星期四','能，星期二也收','不能，要等星期一','能，每天都收'],why:'月曜日＝星期一，木曜日＝星期四。星期二之后最近的是星期四。'},
+ {s:'表上还有一行。',jp:'びんとかんは、水曜日です。',q:'星期三扔什么？',o:['瓶子和罐子','纸和旧书','厨房剩饭','旧衣服'],why:'「びん」＝瓶子，「かん」＝罐子。水曜日＝星期三。'},
+ {s:'这栋楼的规矩：袋子要写上名字。',jp:'袋＿＿名前を書いてください。',q:'"写在袋子上"，空里填？',o:['に','を','で','が'],why:'写到哪里，用「に」；「を」已经给了「名前」。'}]},
+kaidan:{ic:'🧹',t:'扫楼梯',jp:'階段を掃除してくれる？ほうきは、あそこにあります。',zh:'帮我扫一下楼梯好吗？扫帚在那边。',q:[
+ {s:'她指了指楼梯口的墙角。',jp:'ほうきは、あそこにあります。',q:'「ほうき」是？',o:['扫帚','水桶','抹布','梯子'],why:'「ほうき」＝扫帚；水桶是「バケツ」，抹布是「ぞうきん」。'},
+ {s:'你拿起扫帚。',jp:'ほうき＿＿階段を掃除します。',q:'"用扫帚扫楼梯"，空里填？',o:['で','を','に','が'],why:'用什么工具做事，工具后面用「で」。'},
+ {s:'一楼扫完了。',jp:'じゃあ、二階＿＿上がってください。',q:'"上到二楼去"，空里填？',o:['へ','を','で','が'],why:'往哪个方向去用「へ」；「を」接的是经过的地方，比如「階段を上がる」。'},
+ {s:'扫完了，苏阿姨上来看了一眼。',jp:'きれいになりましたね。ありがとう、助かったわ。',q:'她说了什么？',o:['变干净了，谢谢，帮大忙了','还不够干净，再扫一遍','有点脏，明天再扫吧','谢谢，把扫帚放回去'],why:'「きれいになりました」＝变干净了；「助かった」＝帮大忙了。'}]}};
+const hs=()=>{const s=n5S();return s.help||(s.help={day:'',ok:false,n:0});};
+const today=()=>{const h=hs();if(h.day!==dayKey()){h.day=dayKey();h.ok=false;}return h;};
+const sayBtn=t=>`<button class="btn sm" data-hsay="${esc(t)}">▶</button>`;
+const bindSay=()=>$('sheetBody').querySelectorAll('[data-hsay]').forEach(b=>b.onclick=()=>speak(b.dataset.hsay));
+function menu(){const h=today(),aff=S.aff[NP]||0;
+openSheet(`<h3>🧹 帮苏阿姨干活</h3><p class="mute" style="font-size:13px">好感 ${aff}/10 · ${h.ok?'今天的好感已经加过了，再帮也只是练习':'挑一样活干：全部一次答对，好感 +1（每天一次）'}</p>
+<div class="story">苏阿姨：<span lang="ja">お礼はいらないわ。手伝ってくれるなら、それで十分。</span><br><span class="mute">谢礼就不用了。肯帮把手，就够了。</span></div>
+${Object.entries(CH).map(([k,c])=>`<button class="list-item" data-hc="${k}" style="width:100%;text-align:left"><div class="l"><b>${c.ic} ${c.t}</b><div lang="ja">${esc(c.jp)}</div></div><span class="tag" style="white-space:nowrap;flex:none">${c.q.length} 题</span></button>`).join('')}`);
+$('sheetBody').querySelectorAll('[data-hc]').forEach(b=>b.onclick=()=>run(b.dataset.hc));}
+function run(k){const c=CH[k],st={i:-1,miss:0};
+const qs=c.q.map(x=>{const idx=shuffle([0,1,2,3]);return {...x,opts:idx.map(i=>x.o[i]),ans:idx.indexOf(0)};});
+const intro=()=>{openSheet(`<h3>${c.ic} ${c.t}</h3><div class="story">苏阿姨：<span lang="ja">${esc(c.jp)}</span> ${sayBtn(c.jp)}<br><span class="mute">${esc(c.zh)}</span></div><button class="btn main" id="hGo" style="width:100%;margin-top:10px">好的，这就去</button>`);bindSay();$('hGo').onclick=()=>{st.i=0;show();};};
+const show=()=>{const x=qs[st.i];let wrongs=0;
+openSheet(`<h3>${c.ic} ${c.t} · ${st.i+1}/${qs.length}</h3><p class="mute" style="font-size:13px">${esc(x.s)}</p>
+<div class="story" style="font-size:17px"><span lang="ja">${esc(x.jp).replace('＿＿','［　＿＿　］')}</span> ${x.jp.includes('＿＿')?'':sayBtn(x.jp)}</div>
+<p style="margin:8px 0">${esc(x.q)}</p><div class="opts">${x.opts.map((o,i)=>`<button class="opt" data-i="${i}" ${/[ぁ-ゖ]/.test(o)?'lang="ja"':''}>${esc(o)}</button>`).join('')}</div><div id="hFb"></div>`);bindSay();$('sheetBody').dataset.ans=x.ans;
+$('sheetBody').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;
+if(i!==x.ans){b.classList.add('wrong');b.disabled=true;if(!wrongs++)st.miss++;tone('virus');$('hFb').innerHTML=`<div class="story">不是这个，再选一次。</div>`;return;}
+$('sheetBody').querySelectorAll('.opt').forEach(z=>{z.disabled=true;if(+z.dataset.i===x.ans)z.classList.add('right');});tone('ok');
+const full=x.jp.replace('＿＿',x.o[0]);
+$('hFb').innerHTML=`<div class="story">✓ ${esc(x.why)}${x.jp.includes('＿＿')?`<br><span lang="ja">${esc(full)}</span> ${sayBtn(full)}`:''}</div><button class="btn main" id="hNx" style="width:100%;margin-top:8px">${st.i+1<qs.length?'继续':'干完了'}</button>`;bindSay();
+$('hNx').onclick=()=>{st.i++;st.i<qs.length?show():end();};});};
+const end=()=>{const h=today();h.n++;let line,zh,note;
+if(st.miss){line='大丈夫、ゆっくりでいいのよ。';zh='没关系，慢慢来就好。';note=`错了 ${st.miss} 题，这次好感没加。${h.ok?'':'今天还能再帮一次。'}`;}
+else if(h.ok){line='今日はもう十分よ。また明日ね。';zh='今天已经够多啦，明天再说吧。';note='全对。今天的好感已经加过了。';}
+else{h.ok=true;const b=S.aff[NP]||0;S.aff[NP]=Math.min(10,b+1);const g=addGold(30,0);line='ありがとう。……これはお礼じゃないわよ、ちゃんと働いた分。';zh='谢谢。……这可不是谢礼，是你干活该得的。';note=`全对：好感 +1（${S.aff[NP]}/10），+${g}🪙`;tone('coin');}
+save();try{renderTop();}catch(e){}
+openSheet(`<h3>${c.ic} ${c.t} · 干完了</h3><div class="story">苏阿姨：<span lang="ja">${esc(line)}</span> ${sayBtn(line)}<br><span class="mute">${esc(zh)}</span></div><p class="note">${note}</p>
+<div class="mini-grid"><button class="btn" id="hMenu">再帮一样</button><button class="btn main" id="hBack">回コーポ桜</button></div>`);bindSay();
+$('hMenu').onclick=menu;$('hBack').onclick=()=>{closeSheet();openNodeSheet(NODE);};};
+intro();}
+window.n5Help=menu;
+const _np=openNpcSheet;openNpcSheet=function(id){_np(id);if(id!==NP)return;const g=$('pGift');if(!g||$('pHelp'))return;const row=g.parentElement;const h=today();
+row.insertAdjacentHTML('afterend',`<button class="btn" id="pHelp" style="width:100%;margin-top:8px">🧹 帮她干活${h.ok?' ✓':''}</button>`);$('pHelp').onclick=menu;};
+const _o=openNodeSheet;openNodeSheet=function(nid){_o(nid);if(nid!==NODE)return;const t=$('n5Talk');if(!t||$('n5Help'))return;
+const h=today();t.insertAdjacentHTML('afterend',`<button class="btn" id="n5Help">🧹 帮忙${h.ok?' ✓':''}</button>`);$('n5Help').onclick=menu;};
+})();
+/* HELP5:END */
 
 n5Migrate();renderAll();
 })();
