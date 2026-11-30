@@ -1788,18 +1788,20 @@ b.innerHTML=`<div class="tiles">${tile('vocab','📚','词汇本',`${ws.filter(x
 ${tile('people','📇','人物档案',`${npcs} 位已相识`)}${tile('kanji','🈶','汉字册',`${ks.filter(x=>learned(x.id)).length} / ${ks.length} 个汉字`)}
 ${tile('omikuji','⛩','言叶签帐',`${S.omikuji.cards.length} / ${PROVERBS.length} 张谚语卡`)}${tile('notes','📖','K. 的笔记',`${S.story.pages.length} 张残页`)}</div>`;
 b.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>openPage(x.dataset.go,'book'));}
-let GF='all';
+let GF='all',GQ='';const gHit=it=>{if(!GQ)return true;const q=GQ.toLowerCase();return [it.point,it.rule,it.sentence,it.zh,it.jp,it.note,...(it.options||[])].some(x=>x&&String(x).toLowerCase().includes(q));};
 function renderGrammarBook(){const b=$('grammarBody');const gs=Object.values(ITEMS).filter(it=>it.kind==='g');const l=gs.filter(it=>learned(it.id));
 const ms=l.filter(it=>statusOf(it.id)==='已掌握').length;
 const pl=Object.values(ITEMS).filter(it=>it.kind==='p'&&learned(it.id));
 b.innerHTML=`<div class="bars" style="grid-template-columns:1fr 1fr"><div class="bar">🏮 点亮 ${l.length}/${gs.length}<i><u style="width:${l.length/gs.length*100}%"></u></i></div><div class="bar">✨ 掌握 ${ms}/${gs.length}<i><u style="width:${ms/gs.length*100}%"></u></i></div></div>
-<div class="chips">${[['all','全部'],['新学','新学'],['复习中','复习中'],['已掌握','已掌握']].map(([v,t])=>`<button class="chip ${GF===v?'on':''}" data-v="${v}">${t}</button>`).join('')}</div>`+
-[0,1,2,3,4].map(lv=>{const all=gs.filter(it=>it.lv===lv),ls=all.filter(it=>learned(it.id)&&(GF==='all'||statusOf(it.id)===GF));const dark=all.length-all.filter(it=>learned(it.id)).length;
-if(!ls.length&&!dark)return'';
+<input class="inp jp" id="gq" placeholder="搜语法 / 规则 / 例句 / 中文" value="${esc(GQ)}" style="width:100%;margin:8px 0">
+<div class="chips">${[['all','全部'],['新学','新学'],['复习中','复习中'],['已掌握','已掌握']].map(([v,t])=>`<button class="chip ${GF===v?'on':''}" data-v="${v}">${t}</button>`).join('')}</div>`+(GQ&&!gs.some(it=>learned(it.id)&&(GF==='all'||statusOf(it.id)===GF)&&gHit(it))&&!pl.some(gHit)?'<div class="empty">学过的语法里没有找到「'+esc(GQ)+'」</div>':'')+
+[0,1,2,3,4].map(lv=>{const all=gs.filter(it=>it.lv===lv),ls=all.filter(it=>learned(it.id)&&(GF==='all'||statusOf(it.id)===GF)&&gHit(it));const dark=all.length-all.filter(it=>learned(it.id)).length;
+if(!ls.length&&(!dark||GQ))return'';
 return `<div class="sec-h">${LV[lv]} · ${all.length-dark}/${all.length}</div>`+ls.map(it=>`<button class="list-item" data-id="${it.id}"><div class="l"><b>${esc(it.point)}</b><div>${esc(it.rule.slice(0,38))}${it.rule.length>38?'…':''}</div></div><div style="text-align:right">${mdots(S.items[it.id].m)}<div class="mute" style="font-size:11px">${statusOf(it.id)}</div></div></button>`).join('')
-+(dark&&GF==='all'?`<div class="list-item"><div class="l"><b class="dim">🌑 还有 ${dark} 盏路灯没亮</b><div>语法闯关、直接闯关、街头偶遇会教到</div></div></div>`:'');}).join('')
-+(pl.length?`<div class="sec-h">🐾 从宠物台词里学到的说法</div>`+pl.map(it=>`<button class="list-item" data-p="${it.id}"><div class="l"><b class="jp">${esc(it.jp)}</b><div>📘 ${esc(it.note)}</div></div>${mdots(S.items[it.id].m)}</button>`).join(''):'');
++(dark&&GF==='all'&&!GQ?`<div class="list-item"><div class="l"><b class="dim">🌑 还有 ${dark} 盏路灯没亮</b><div>语法闯关、直接闯关、街头偶遇会教到</div></div></div>`:'');}).join('')
++(pl.filter(gHit).length?`<div class="sec-h">🐾 从宠物台词里学到的说法</div>`+pl.filter(gHit).map(it=>`<button class="list-item" data-p="${it.id}"><div class="l"><b class="jp">${esc(it.jp)}</b><div>📘 ${esc(it.note)}</div></div>${mdots(S.items[it.id].m)}</button>`).join(''):'');
 b.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{GF=c.dataset.v;renderGrammarBook();});
+$('gq').addEventListener('compositionend',e=>{e.target.dispatchEvent(new Event('input'));});$('gq').oninput=e=>{if(e.isComposing)return;GQ=e.target.value.trim();const pos=e.target.selectionStart;renderGrammarBook();$('gq').focus();try{$('gq').setSelectionRange(pos,pos);}catch(_){}};
 b.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>openGrammarSheet(x.dataset.id));
 b.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>petProfile(ITEMS[x.dataset.p].pet));}
 function omikujiDrop(){const miss=PROVERBS.map((_,i)=>i).filter(i=>!S.omikuji.cards.includes(i));
@@ -29208,6 +29210,60 @@ function kdGet(c){if(!KD_M){KD_M=new Map();KD_RAW.split('\n').forEach(l=>{const 
 (function(){const _dl=window.dictLookup,DLX={};if(!_dl)return;window.dictLookup=async function(w){const jr=jdR(w);if(!jr)return _dl(w);if(DLX[w])return DLX[w];
 const res={t:'',r:jr,alt:[],src:'',rsrc:'词典'};try{const m=await mmLookup(w);if(m){res.t=m.t;res.alt=m.alt||[];res.src='机器翻译';}}catch(e){}return DLX[w]=res;};})();
 /* DICT:END */
+
+/* TZQ:BEGIN 采风日记检测：标题旁的「📝 检测」按钮，用日记里的词出题 */
+(function(){
+function tzPool(){st10();const ids=[];(S.real||[]).forEach(e=>{let id=null;
+ if(e.k==='f'){const f=S.free.find(x=>x.ts===e.fts)||S.free.find(x=>x.word===e.w);if(f&&f.meaning)id=freeId(f);}else id=e.id;
+ if(id&&ITEMS[id]&&!ids.includes(id))ids.push(id);});return ids;}
+window.tzQuiz=function(){try{freeSync();}catch(e){}const pool=tzPool();if(!pool.length){toast('日记里还没有能出题的词（界外词要先补上意思）');return;}
+ const ids=shuffle(pool).slice(0,Math.min(10,pool.length));
+ const steps=ids.map(id=>{const it=ITEMS[id];return{t:'q',q:shuffleQ(it.kind==='w'?makeQ(it):makeQ(it))};});
+ closeSheet();setTimeout(()=>runSession(steps,{badge:`🎐 采风日记 · 检测（${steps.length} 题）`,rewardEach:10,practice:true}),200);};
+const _tz=tanzakuSheet;tanzakuSheet=function(){_tz();try{try{freeSync();}catch(e){}const h=$('sheetBody').querySelector('h3');if(!h||$('tzQ'))return;const n=tzPool().length;
+ h.style.display='flex';h.style.alignItems='center';h.style.gap='10px';
+ h.insertAdjacentHTML('beforeend',`<button type="button" class="btn sm" id="tzQ" style="width:auto;flex:none;font-size:13px;margin:0"${n?'':' disabled'}>📝 检测${n?` · ${Math.min(10,n)} 题`:''}</button>`);
+ $('tzQ').onclick=e=>{e.stopPropagation();tzQuiz();};}catch(e){console.error(e);}};
+})();
+/* TZQ:END */
+
+
+/* PHOTO:BEGIN 拍物件：用 COCO-SSD（TensorFlow.js，网页里本地识别，只认 80 类常见东西）认出照片里的东西，对应成日语词再收集 */
+(function(){
+const COCO={person:['人','ひと','人'],bicycle:['自転車','じてんしゃ','自行车'],car:['車','くるま','汽车'],motorcycle:['バイク','バイク','摩托车'],airplane:['飛行機','ひこうき','飞机'],bus:['バス','バス','公交车'],train:['電車','でんしゃ','电车'],truck:['トラック','トラック','卡车'],boat:['船','ふね','船'],'traffic light':['信号','しんごう','红绿灯'],'fire hydrant':['消火栓','しょうかせん','消防栓'],'stop sign':['標識','ひょうしき','交通标志'],'parking meter':['パーキングメーター','パーキングメーター','停车计时器'],bench:['ベンチ','ベンチ','长椅'],bird:['鳥','とり','鸟'],cat:['猫','ねこ','猫'],dog:['犬','いぬ','狗'],horse:['馬','うま','马'],sheep:['羊','ひつじ','羊'],cow:['牛','うし','牛'],elephant:['象','ぞう','大象'],bear:['熊','くま','熊'],zebra:['シマウマ','シマウマ','斑马'],giraffe:['キリン','キリン','长颈鹿'],backpack:['リュック','リュック','双肩包'],umbrella:['傘','かさ','伞'],handbag:['かばん','かばん','包'],tie:['ネクタイ','ネクタイ','领带'],suitcase:['スーツケース','スーツケース','行李箱'],frisbee:['フリスビー','フリスビー','飞盘'],skis:['スキー','スキー','滑雪板'],snowboard:['スノーボード','スノーボード','单板滑雪板'],'sports ball':['ボール','ボール','球'],kite:['凧','たこ','风筝'],'baseball bat':['バット','バット','球棒'],'baseball glove':['グローブ','グローブ','棒球手套'],skateboard:['スケートボード','スケートボード','滑板'],surfboard:['サーフボード','サーフボード','冲浪板'],'tennis racket':['ラケット','ラケット','球拍'],bottle:['ペットボトル','ペットボトル','塑料瓶'],'wine glass':['グラス','グラス','玻璃杯'],cup:['コップ','コップ','杯子'],fork:['フォーク','フォーク','叉子'],knife:['ナイフ','ナイフ','刀'],spoon:['スプーン','スプーン','勺子'],bowl:['茶碗','ちゃわん','碗'],banana:['バナナ','バナナ','香蕉'],apple:['りんご','りんご','苹果'],sandwich:['サンドイッチ','サンドイッチ','三明治'],orange:['みかん','みかん','橘子'],broccoli:['ブロッコリー','ブロッコリー','西兰花'],carrot:['にんじん','にんじん','胡萝卜'],'hot dog':['ホットドッグ','ホットドッグ','热狗'],pizza:['ピザ','ピザ','披萨'],donut:['ドーナツ','ドーナツ','甜甜圈'],cake:['ケーキ','ケーキ','蛋糕'],chair:['いす','いす','椅子'],couch:['ソファー','ソファー','沙发'],'potted plant':['植木鉢','うえきばち','花盆'],bed:['ベッド','ベッド','床'],'dining table':['テーブル','テーブル','桌子'],toilet:['トイレ','トイレ','厕所；马桶'],tv:['テレビ','テレビ','电视'],laptop:['パソコン','パソコン','电脑'],mouse:['マウス','マウス','鼠标'],remote:['リモコン','リモコン','遥控器'],keyboard:['キーボード','キーボード','键盘'],'cell phone':['スマホ','スマホ','智能手机'],microwave:['電子レンジ','でんしレンジ','微波炉'],oven:['オーブン','オーブン','烤箱'],toaster:['トースター','トースター','烤面包机'],sink:['流し','ながし','水槽；洗碗池'],refrigerator:['冷蔵庫','れいぞうこ','冰箱'],book:['本','ほん','书'],clock:['時計','とけい','钟；表'],vase:['花瓶','かびん','花瓶'],scissors:['はさみ','はさみ','剪刀'],'teddy bear':['ぬいぐるみ','ぬいぐるみ','毛绒玩具'],'hair drier':['ドライヤー','ドライヤー','吹风机'],toothbrush:['歯ブラシ','はぶらし','牙刷']};
+window.COCO_JA=COCO;
+const TF='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js',CS='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
+let modelP=null;
+const loadJS=src=>new Promise((ok,ng)=>{if([...document.scripts].some(s=>s.src===src))return ok();const s=document.createElement('script');s.src=src;s.async=true;s.onload=()=>ok();s.onerror=()=>ng(new Error('load'));document.head.appendChild(s);});
+window.cocoModel=function(){if(window.__cocoMock)return Promise.resolve(window.__cocoMock);if(!modelP)modelP=(async()=>{if(!window.tf)await loadJS(TF);if(!window.cocoSsd)await loadJS(CS);return await cocoSsd.load({base:'lite_mobilenet_v2'});})().catch(e=>{modelP=null;throw e;});return modelP;};
+const st=document.createElement('style');st.textContent='#phCv{width:100%;border-radius:12px;display:block;margin:8px 0;background:#0b1024}.phch{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.phch .btn{width:auto;flex:none}.phlist{font-size:12px;line-height:1.9;color:var(--mute)}';document.head.appendChild(st);
+function sheet(){const known=Object.values(COCO).map(x=>x[0]);
+ openSheet(`<h3>📷 拍物件</h3><p class="mute" style="font-size:13px">拍一张身边的东西，认出来的会变成日语词，点一下就收进来。识别在你手机上完成，照片不会上传。第一次用要先下载识别模型（几 MB），之后就快了。</p>
+<label class="btn main" style="display:block;text-align:center">📷 拍照 / 选照片<input type="file" id="phIn" accept="image/*" capture="environment" style="display:none"></label>
+<p class="mute" id="phSt" style="font-size:13px;margin:8px 0"></p><canvas id="phCv" style="display:none"></canvas><div class="phch" id="phCh"></div>
+<details style="margin-top:10px"><summary class="mute" style="font-size:13px">能认出哪些东西（${known.length} 种）</summary><div class="phlist jp">${known.map(esc).join('、')}</div></details>`);
+ $('phIn').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)run(f);e.target.value='';};}
+async function run(file){const stt=$('phSt'),cv=$('phCv'),ch=$('phCh');ch.innerHTML='';stt.textContent='读取照片……';
+ let img;try{img=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=URL.createObjectURL(file);});}catch(e){stt.textContent='这张照片读不出来，换一张试试';return;}
+ const sc=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight)),W=Math.round(img.naturalWidth*sc),H=Math.round(img.naturalHeight*sc);
+ cv.width=W;cv.height=H;const g=cv.getContext('2d');g.drawImage(img,0,0,W,H);cv.style.display='block';
+ stt.textContent=window.tf||window.__cocoMock?'正在认……':'第一次用，正在下载识别模型……';
+ let preds;try{const m=await cocoModel();if(!$('phCv'))return;stt.textContent='正在认……';preds=await m.detect(cv,10,0.4);}catch(e){if($('phSt'))$('phSt').textContent='识别模型下载不下来（要联网），过会儿再试';return;}
+ if(!$('phCv'))return;
+ const seen={};preds.forEach(p=>{const ja=COCO[p.class];if(!ja)return;const [x,y,w,h]=p.bbox;g.strokeStyle='#ffd36b';g.lineWidth=3;g.strokeRect(x,y,w,h);
+  g.font='bold 18px sans-serif';const t=ja[0];const tw=g.measureText(t).width+10;g.fillStyle='rgba(20,16,4,.8)';g.fillRect(x,Math.max(0,y-24),tw,24);g.fillStyle='#ffd36b';g.fillText(t,x+5,Math.max(18,y-6));
+  if(!seen[ja[0]]||seen[ja[0]].s<p.score)seen[ja[0]]={ja,s:p.score};});
+ const L=Object.values(seen).sort((a,b)=>b.s-a.s);
+ if(!L.length){stt.textContent='没认出来。离近一点、让东西占画面大一些再拍；只认下面列出的这些种类。';return;}
+ stt.textContent=`认出 ${L.length} 样东西，点想收的那个：`;
+ ch.innerHTML=L.map(({ja,s})=>`<button class="btn sm" data-w="${esc(ja[0])}"><span class="jp" lang="ja">${esc(ja[0])}</span>${ja[1]!==ja[0]?` <span class="mute jp">${esc(ja[1])}</span>`:''} · ${esc(ja[2])} <span class="mute">${Math.round(s*100)}%</span></button>`).join('');
+ ch.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{const ja=Object.values(COCO).find(x=>x[0]===b.dataset.w);closeSheet();setTimeout(()=>{collectWord(ja[0]);
+  setTimeout(()=>{const m=$('fxM'),r=$('fxR');if(m&&!m.value.trim())m.value=ja[2];if(r&&!r.value.trim()&&ja[1]!==ja[0]){r.value=ja[1];const gg=$('fxRg');if(gg)gg.remove();}},500);},220);});}
+window.photoSheet=sheet;
+const _rmpP=renderModePanel;renderModePanel=function(){_rmpP();try{if(S.mode!=='collect')return;const go=$('cGo');if(!go||$('phBtn'))return;const row=go.parentElement;
+ row.insertAdjacentHTML('afterend','<button class="btn" id="phBtn" style="margin-top:8px">📷 拍物件，认出来的直接收集</button>');$('phBtn').onclick=sheet;}catch(e){console.error(e);}};
+})();
+/* PHOTO:END */
 
 n5Migrate();renderAll();
 })();
