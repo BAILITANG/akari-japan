@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><script>window.__LITE=1;window.__LITE_VER="4c53d1fce3";window.__LITE_SIZES={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487};</script>
+<head><script>window.__LITE=1;window.__LITE_VER="e06f4b78dc";window.__LITE_SIZES={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487};</script>
 <meta charset="UTF-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7395,6 +7395,8 @@ const res={t:'',r:jr,alt:[],src:'',rsrc:'词典'};try{const m=await mmLookup(w);
 
 
 
+
+
 /* LAZY:BEGIN 分批加载：网站轻量版开局只带有进度的等级，其余等级和词典用到时再下载；切换等级都显示进度条 */
 (function(){
 const LITE=!!window.__LITE,VER=window.__LITE_VER||'',SIZES=window.__LITE_SIZES||{};
@@ -7406,7 +7408,7 @@ const st=document.createElement('style');st.textContent=`#lzOv{position:fixed;in
 #lzOv .tx{display:flex;justify-content:space-between;font-size:12.5px;color:#9aa0b8;margin-top:8px}#lzOv .ms{font-size:13px;color:#e8d3a0;margin-top:12px;line-height:1.7}
 #lzOv button{margin-top:12px;width:100%}#lzTop{position:fixed;left:0;top:0;height:3px;z-index:141;background:linear-gradient(90deg,#c8963e,#ffd36b);width:0;transition:width .3s,opacity .5s;pointer-events:none}`;
 document.head.appendChild(st);
-const ov=document.createElement('div');ov.id='lzOv';ov.innerHTML='<div class="bx"><h4 id="lzH"></h4><div class="br"><i id="lzB"></i></div><div class="tx"><span id="lzP"></span><span id="lzS"></span></div><div class="ms" id="lzM"></div><button class="btn" id="lzR" style="display:none">重新加载</button></div>';document.body.appendChild(ov);
+const ov=document.createElement('div');ov.id='lzOv';ov.innerHTML='<div class="bx"><h4 id="lzH"></h4><div class="br"><i id="lzB"></i></div><div class="tx"><span id="lzP"></span><span id="lzS"></span></div><div class="tx"><span id="lzT"></span></div><div class="ms" id="lzM"></div><button class="btn" id="lzR" style="display:none">重新加载</button></div>';document.body.appendChild(ov);
 const top=document.createElement('div');top.id='lzTop';document.body.appendChild(top);
 const mb=n=>(n/1048576).toFixed(1)+' MB';
 function fetchPart(k,onp){if(PEND[k])return PEND[k];
@@ -7417,19 +7419,19 @@ function fetchPart(k,onp){if(PEND[k])return PEND[k];
  .catch(e=>{delete PEND[k];throw e;});
  PEND[k].onp=onp;return PEND[k];}
 let busy=null;
-window.lzEnsure=function(parts,title,minMs){parts=parts.map(String);const need=LITE?parts.filter(k=>!have.has(k)):[];
+window.lzEnsure=function(parts,title,minMs){parts=parts.map(String);const need=LITE?parts.filter(k=>!have.has(k)):[];if(!need.length)return Promise.resolve();
  const total=need.reduce((a,k)=>a+(SIZES[k]||1),0),gotM={},t0=Date.now();
- $('lzH').textContent=title||'正在加载……';$('lzM').textContent='';$('lzR').style.display='none';$('lzB').style.width='0';$('lzS').textContent='';
- $('lzP').textContent=need.length?'正在下载 0%':'加载中……';ov.classList.add('on');
- const draw=()=>{const g=Object.values(gotM).reduce((a,b)=>a+b,0),pc=total?Math.min(99,Math.floor(g/total*100)):0;$('lzB').style.width=pc+'%';$('lzP').textContent='正在下载 '+pc+'%';const sec=(Date.now()-t0)/1000;$('lzS').textContent=mb(g)+' / '+mb(total)+(sec>1?' · '+(g/1024/sec).toFixed(0)+' KB/s':'');};
+ $('lzH').textContent=title||'正在加载……';$('lzM').textContent='';$('lzR').style.display='none';$('lzB').style.width='0';$('lzS').textContent='';$('lzT').textContent='';
+ $('lzP').textContent=need.length?'正在下载 0%':'加载中……';let shown=false;const showT=setTimeout(()=>{shown=true;ov.classList.add('on');},300);
+ const draw=()=>{const g=Object.values(gotM).reduce((a,b)=>a+b,0),pc=total?Math.min(99,Math.floor(g/total*100)):0;$('lzB').style.width=pc+'%';$('lzP').textContent='正在下载 '+pc+'%';const sec=(Date.now()-t0)/1000;const sp=sec>0.5?g/sec:0,lf=sp&&g<total?(total-g)/sp:0;$('lzS').textContent=mb(g)+' / '+mb(total)+(sp?' · '+(sp/1024).toFixed(0)+' KB/s':'');$('lzT').textContent='已用 '+sec.toFixed(1)+' 秒'+(lf>0.5?' · 预计还要 '+Math.ceil(lf)+' 秒':'');};
  let stall=null;const arm=()=>{clearTimeout(stall);stall=setTimeout(()=>{$('lzM').textContent='网络卡住了，15 秒没有收到数据。可以点下面重新加载。';$('lzR').style.display='block';},15000);};
  const minW=minMs==null?700:minMs;
  const fake=need.length?null:setInterval(()=>{const pc=Math.min(100,Math.round((Date.now()-t0)/minW*100));$('lzB').style.width=pc+'%';},50);
- if(need.length)arm();
+ if(need.length){arm();var tk=setInterval(draw,200);}
  const run=()=>Promise.all(need.map(k=>fetchPart(k,g=>{gotM[k]=g;draw();arm();})));
- return new Promise((ok,ng)=>{const go=()=>run().then(()=>{clearTimeout(stall);clearInterval(fake);$('lzB').style.width='100%';$('lzP').textContent='完成';
-   setTimeout(()=>{ov.classList.remove('on');ok();},Math.max(150,minW-(Date.now()-t0)));})
-  .catch(e=>{clearTimeout(stall);$('lzM').textContent='下载失败（'+(e&&e.message||e)+'）。点下面重新加载。';$('lzR').style.display='block';});
+ return new Promise((ok,ng)=>{const go=()=>run().then(()=>{clearTimeout(stall);clearInterval(fake);if(tk){clearInterval(tk);draw();}$('lzB').style.width='100%';$('lzP').textContent=need.length?'完成，用时 '+((Date.now()-t0)/1000).toFixed(1)+' 秒':'完成';
+   clearTimeout(showT);if(!shown){ok();return;}setTimeout(()=>{ov.classList.remove('on');ok();},400);})
+  .catch(e=>{clearTimeout(stall);clearTimeout(showT);shown=true;ov.classList.add('on');if(tk)clearInterval(tk);$('lzM').textContent='下载失败（'+(e&&e.message||e)+'）。点下面重新加载。';$('lzR').style.display='block';});
   $('lzR').onclick=()=>{$('lzR').style.display='none';$('lzM').textContent='';arm();go();};go();});};
 /* 切等级：先显示进度条，需要的数据下完再进 */
 const tabs=$('worldTabs');

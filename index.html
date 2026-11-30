@@ -20,12 +20,13 @@ a{color:#9fc3ff}
 <h1>灯火日本</h1><h2>言叶采集录</h2>
 <div class="bar"><i id="b"></i></div>
 <div class="t"><span id="p">准备加载……</span><span id="s"></span></div>
+<div class="t"><span id="tm"></span></div>
 <div class="msg" id="m"></div>
 <button id="r">重新加载</button>
 </div>
 <script>
 (function(){
-var VER='4c53d1fce3',SZ={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487, "lite": 1986115};
+var VER='e06f4b78dc',SZ={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487, "lite": 1986670};
 var $=function(i){return document.getElementById(i)};
 function go(){location.replace('game.html?v='+VER);}
 if(location.protocol==='file:'||!window.fetch||!window.TextDecoder||!window.ReadableStream){go();return;}
@@ -46,7 +47,9 @@ function stall(){$('m').textContent='网络卡住了，已经 15 秒没有收到
 function arm(){clearTimeout(stallT);stallT=setTimeout(stall,15000);}
 function draw(){var g=sum(),pc=Math.min(99,Math.floor(g/TOTAL*100)),sec=(Date.now()-t0)/1000;
  $('b').style.width=pc+'%';$('p').textContent='正在下载 '+pc+'%';
- $('s').textContent=mb(g)+' / '+mb(TOTAL)+(sec>1?' · '+(g/1024/sec).toFixed(0)+' KB/s':'');
+ var sp=sec>0.5?g/sec:0,left=sp&&g<TOTAL?(TOTAL-g)/sp:0;
+ $('s').textContent=mb(g)+' / '+mb(TOTAL)+(sp?' · '+(sp/1024).toFixed(0)+' KB/s':'');
+ $('tm').textContent='已用 '+sec.toFixed(1)+' 秒'+(left>0.5?' · 预计还要 '+Math.ceil(left)+' 秒':'');
  if(sec>12&&!$('m').textContent)$('m').textContent='网慢的话请稍等，下载过一次之后会快很多。';}
 function get(x){return fetch(x.u+'?v='+VER,ctl?{signal:ctl.signal}:{}).then(function(res){
   if(!res.ok)throw new Error(x.u+' HTTP '+res.status);
@@ -58,18 +61,18 @@ function get(x){return fetch(x.u+'?v='+VER,ctl?{signal:ctl.signal}:{}).then(func
 function start(){
  $('r').style.display='none';$('m').textContent='';got={};t0=Date.now();
  try{ctl=new AbortController();}catch(e){ctl=null;}
- arm();draw();
+ arm();draw();clearInterval(window.__tk);window.__tk=setInterval(draw,200);
  Promise.all(list.map(get)).then(function(r){
-  clearTimeout(stallT);
+  clearTimeout(stallT);clearInterval(window.__tk);draw();var dl=(Date.now()-t0)/1000;
   var html=r[0],pre={};for(var i=1;i<r.length;i++)pre[need[i-1]]=r[i];
   var inj='<script>window.__HBPRE={'+need.map(function(k,i){return JSON.stringify(k)+':'+pre[k].replace(/<\//g,'<\\/')}).join(',')+'};<\/script>';
   var h=html.indexOf('<head>');html=h<0?inj+html:html.slice(0,h+6)+inj+html.slice(h+6);
   /* 进度条走满再进，至少看得到两秒 */
   var left=Math.max(0,MIN-(Date.now()-t0)),t1=Date.now(),from=Math.min(99,Math.floor(sum()/TOTAL*100));
   var iv=setInterval(function(){var f=left?Math.min(1,(Date.now()-t1)/left):1;$('b').style.width=(from+(100-from)*f)+'%';
-   $('p').textContent=f<1?'正在下载 '+Math.floor(from+(100-from)*f)+'%':'下载完成，正在打开……';
+   $('p').textContent=f<1?'正在下载 '+Math.floor(from+(100-from)*f)+'%':'下载完成，用时 '+dl.toFixed(1)+' 秒，正在打开……';
    if(f>=1){clearInterval(iv);setTimeout(function(){document.open();document.write(html);document.close();},120);}},40);
- }).catch(function(e){clearTimeout(stallT);if(e&&e.name==='AbortError')return;
+ }).catch(function(e){clearTimeout(stallT);clearInterval(window.__tk);if(e&&e.name==='AbortError')return;
   $('m').innerHTML='下载失败（'+(e&&e.message||e)+'）。点下面重新加载，或者<a href="game.html?v='+VER+'">打开完整版</a>。';$('r').style.display='block';});
 }
 $('r').onclick=function(){try{ctl&&ctl.abort();}catch(e){}start();};
