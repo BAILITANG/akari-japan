@@ -2383,7 +2383,7 @@ const sy=Y+H*.45;g+=`<g onclick="crewTap(event,${s.start?-1:-2})" style="cursor:
 g+=[X+3,X+W-11].map(x=>`<path d="M${x} ${G} l4 -12 l4 12z" fill="#ff7a2a"/><rect x="${x+1.6}" y="${G-7}" width="4.8" height="2" fill="#fff"/>`).join('');
 if(s.start)[[X+W*.3,Y+16+22],[X+W*.7,Y+16+66]].forEach(([wx2,wy],i)=>{if(wy>G-4)wy=G-4;g+=`<g onclick="crewTap(event,${i})" style="cursor:pointer"><rect x="${wx2-12}" y="${wy-24}" width="26" height="28" fill="transparent"/><circle cx="${wx2}" cy="${wy-15}" r="3.6" fill="#f2d0a8"/><path d="M${wx2-4.4} ${wy-16} a4.4 4.4 0 0 1 8.8 0z" fill="${i?'#f2c230':'#f4f4f0'}"/><rect x="${wx2-3.6}" y="${wy-11}" width="7.2" height="11" rx="1.5" fill="#2f4a8a"/><g class="zham" style="animation-delay:${i*.3}s;transform-origin:0% 0%"><path d="M${wx2+3} ${wy-9} l6 -3" stroke="#2f4a8a" stroke-width="2"/><rect x="${wx2+8}" y="${wy-15}" width="2" height="6" fill="#8a8a8a"/></g></g>`;});}
 return g;}
-const BGM={ctx:null,master:null,rev:null,mode:null,next:0,step:0,timer:null,noise:null};
+const BGM={ctx:null,master:null,rev:null,mode:null,next:0,step:0,timer:null,noise:null,ducked:false};
 const BGM_T={
 /* 12-03 糖糖：夜晚的音乐太阴间。原来 D 小调（筝 + 铃，72 拍），改成 D 大调：旋律走向不变（F→F#、Bb→B、C→C#），和弦 D–Bm–G–A–D–Bm–A–D，稍快到 76 拍 */
 night:{bpm:76,lead:'koto',bell:1,mel:[[69,0,74,0,73,69,67,0],[66,0,67,69,71,0,0,0],[69,0,73,0,74,0,78,76],[74,0,0,0,69,0,0,0],[69,0,74,0,76,74,73,0],[71,0,69,67,66,0,0,0],[67,0,69,0,71,73,74,0],[74,0,0,0,0,0,0,0]],
@@ -2411,8 +2411,8 @@ return duskOn()?'dusk':(S.bgm&&BGM_T[S.bgm.night]?S.bgm.night:'night4');}/* 12-0
 function bgmVol(){return BGM_LV*((S.bgm&&S.bgm.vol!=null)?S.bgm.vol:.5);}
 function bgmSet(on){S.bgm=S.bgm||{on:false,vol:.5};S.bgm.on=on;save();if(on){bgmInit();toast('🎵 BGM 开了，点一下屏幕开始播放');}else bgmStop();}
 function bgmInit(){try{if(!BGM.ctx){const AC_=window.AudioContext||window.webkitAudioContext;let c;try{c=new AC_({latencyHint:'playback'});}catch(e){c=new AC_();}BGM.ctx=c;BGM.master=c.createGain();const comp=c.createDynamicsCompressor();BGM.master.connect(comp);comp.connect(c.destination);
-BGM.rev=c.createGain();BGM.rev.gain.value=0;}
-if(BGM.ctx.state!=='running')BGM.ctx.resume();BGM.master.gain.value=bgmVol();if(!BGM.timer){BGM.mode=null;BGM.timer=setInterval(bgmTick,60);}bgmUpdate();}catch(e){}}
+BGM.rev=c.createGain();BGM.rev.gain.value=0;BGM.master.gain.value=bgmSpeechVol();}
+if(BGM.ctx.state!=='running')BGM.ctx.resume();if(!BGM.timer){BGM.mode=null;BGM.timer=setInterval(bgmTick,60);}bgmUpdate();}catch(e){}}
 function bgmStop(){if(BGM.timer){clearInterval(BGM.timer);BGM.timer=null;}bgmNoise(false);BGM.mode=null;}
 function bgmUpdate(){if(!BGM.ctx||!BGM.timer||!(S.bgm&&S.bgm.on))return;const m=bgmMode();if(m===BGM.mode)return;BGM.mode=m;BGM.step=0;BGM.next=BGM.ctx.currentTime+.3;bgmNoise(!!BGM_T[m].noise);}
 function bgmNoise(on){if(BGM.noise){try{BGM.noise.stop();}catch(e){}BGM.noise=null;}if(!on||!BGM.ctx)return;const c=BGM.ctx;let b=BGM.nbuf;if(!b){const len=c.sampleRate*3;b=BGM.nbuf=c.createBuffer(1,len,c.sampleRate);const d=b.getChannelData(0);let last=0;
@@ -2441,13 +2441,21 @@ if(m)bnote(tr.lead,m,t);if(tr.bell&&m&&i%4===0&&bar%2===1)bnote('bell',m,t+e*.02
 if(tr.taiko){if(i===0)btaiko(t,true);if(i===3||i===6)btaiko(t,false);if(i%2===1)bka(t);if(bar%4===3&&i===7)btaiko(t,true);}
 BGM.next+=e;BGM.step++;}}
 document.addEventListener('pointerdown',()=>{if(S.bgm&&S.bgm.on)bgmInit();});
-const _speak8=speak;speak=function(t){if(BGM.master&&BGM.ctx){const g=BGM.master.gain,n=BGM.ctx.currentTime;g.cancelScheduledValues(n);g.setTargetAtTime(bgmVol()*.25,n,.08);clearTimeout(BGM.dk);BGM.dk=setTimeout(()=>{const n2=BGM.ctx.currentTime;g.cancelScheduledValues(n2);g.setTargetAtTime(bgmVol(),n2,.3);},2600);}return _speak8(t);};
+/* 背景音乐跟随实际播放：等待语音时不压低，读完或取消立即开始恢复。 */
+function bgmSpeechVol(){return bgmVol()*(BGM.ducked ? .25 : 1);}
+function bgmApplySpeechVol(){
+  if(!BGM.master||!BGM.ctx)return;
+  const g=BGM.master.gain,n=BGM.ctx.currentTime;
+  if(typeof g.cancelAndHoldAtTime==='function')g.cancelAndHoldAtTime(n);else g.cancelScheduledValues(n);
+  g.setTargetAtTime(bgmSpeechVol(),n,BGM.ducked ? .08 : .3);
+}
+window.bgmDuck=function(on){if(BGM.ducked===on)return;BGM.ducked=on;try{bgmApplySpeechVol();}catch(e){}};
 const _renderSettings8=renderSettings;renderSettings=function(){_renderSettings8();const d=document.createElement('div');d.className='card';
 d.innerHTML=`<h3>🎵 背景音乐</h3><button class="btn" id="sBgm">${S.bgm&&S.bgm.on?'🎵 BGM：开':'🔇 BGM：关'}</button><div class="gap"></div><label class="mute" style="font-size:13px">音量 <input type="range" id="sBgmV" min="0" max="1" step=".05" value="${(S.bgm&&S.bgm.vol)??.5}" style="width:60%"></label><div class="mute" style="font-size:13px;margin-top:10px">夜晚的曲子（点一下试听 30 秒）</div><div class="chips" id="sNightV">${[['night','月下筝'],['night2','风铃夏夜'],['night3','星空钢琴'],['night4','晚风竹笛'],['night5','摇篮曲']].map(([k,n])=>`<button class="chip ${((S.bgm&&S.bgm.night)||'night4')===k?'on':''}" data-nv="${k}">${n}</button>`).join('')}</div>
 <p class="note">曲子是现场合成的，按黄昏、夜、雨天、提灯和做题自动换。读日语时会自动压低。</p>`;
 $('settingsBody').prepend(d);$('sBgm').onclick=()=>{bgmSet(!(S.bgm&&S.bgm.on));renderSettings();};
 d.querySelectorAll('[data-nv]').forEach(b=>b.onclick=()=>{S.bgm=S.bgm||{on:true,vol:.5};S.bgm.night=b.dataset.nv;save();BGM.pv={k:b.dataset.nv,until:Date.now()+30000};if(S.bgm.on){bgmInit();bgmUpdate();}clearTimeout(BGM.pvT);BGM.pvT=setTimeout(()=>{BGM.pv=null;bgmUpdate();},30100);d.querySelectorAll('[data-nv]').forEach(x=>x.classList.toggle('on',x===b));});
-$('sBgmV').oninput=e=>{S.bgm=S.bgm||{on:false,vol:.5};S.bgm.vol=+e.target.value;if(BGM.master)BGM.master.gain.value=bgmVol();save();};};
+$('sBgmV').oninput=e=>{S.bgm=S.bgm||{on:false,vol:.5};S.bgm.vol=+e.target.value;try{bgmApplySpeechVol();}catch(_){}save();};};
 setTimeout(()=>{wx();rainRoll();},1500);
 const RAIN_NPC=[['{雨宿|あまやど}りしていく？','要不要进来躲躲雨？'],['あいにくの{雨|あめ}ですね。','不巧下雨了呢。'],['{傘|かさ}、{持|も}ってますか？','你带伞了吗？'],
 ['{雨|あめ}の{日|ひ}はお{客|きゃく}さんが{少|すく}ないなあ。','下雨天客人少啊。'],['{足元|あしもと}が{滑|すべ}りやすいので{気|き}をつけて。','地上滑，小心脚下。'],['{早|はや}く{止|や}むといいですね。','希望雨快点停。']];
@@ -5563,7 +5571,7 @@ const GSUB_DB={
     sum:'先看全景：日语判断句靠「は」打光、「です」收尾；变疑问句不用颠倒词序，直接在句尾挂「か↗」即可！',
     subs:[
       {tag:'肯定判断',t:'A は B です',f:'话题 ＋ は(wa) ＋ 身份/名词 ＋ です',st:'tense_ok',stem:'私は 学生',tail:'です',jp:'私は、学生です。',zh:'我是学生。',tip:'「は」给“我”打聚光灯，「です」像一枚礼貌句号稳稳盖在句尾。',act:'💮 点击盖上礼貌肯定章'},
-      {tag:'礼貌疑问',t:'A は B ですか',f:'肯定句原封不动 ＋ か ↗',st:'tense_q',stem:'田中さんは 先生です',tail:'か',jp:'田中さんは、先生ですか。',zh:'田中是老师吗？',tip:'词序一字不改！只在「です」后面挂个升调小钩子「か↗」就变成问句。',act:'❓ 点击挂上疑问升调钩'}
+      {tag:'礼貌疑问',t:'A は B ですか',f:'肯定句原封不动 ＋ か ↗',st:'tense_q',stem:'田中さんは 先生です',tail:'か',say:'ですか',jp:'田中さんは、先生ですか。',zh:'田中是老师吗？',tip:'词序一字不改！只在「です」后面挂个升调小钩子「か↗」就变成问句。',act:'❓ 点击挂上疑问升调钩'}
     ]
   },
   'g5_2':{
@@ -5578,30 +5586,30 @@ const GSUB_DB={
     mode:'こそあど指物四距离',
     sum:'先看全景：これ・それ・あれ・どれ 共用「れ（独立代词尾巴，后面绝不接名词）」，靠词头 こ・そ・あ・ど 切分四段空间！',
     subs:[
-      {tag:'近我 0.5m',t:'これ（这个）',f:'これ ＋ は／を…（独立使用，不接名词）',st:'dist_ko',stem:'こ（手心圈）',tail:'れ',jp:'これは、日本語の本です。',zh:'这（我手里的）是日语书。',tip:'「こ」就在我自己手边摸得着的地方；尾巴带「れ」单打独斗当主语。',act:'🤚 拍拍我手心里的东西'},
-      {tag:'近你 2m',t:'それ（那个·你那边）',f:'それ ＋ は／を…（指听话人手边的物）',st:'dist_so',stem:'そ（你手边）',tail:'れ',jp:'それは、何ですか。',zh:'那（你手里的）是什么？',tip:'东西在对方手里或对方脚边时，绝不能说これ，要用「それ」指过去！',act:'🫵 指向对方手里的东西'},
-      {tag:'远方 15m',t:'あれ（那个·远处）',f:'あれ ＋ は／を…（离我俩都远）',st:'dist_a',stem:'あ（远方景）',tail:'れ',jp:'あれは、図書館です。',zh:'远处那栋楼是图书馆。',tip:'我和你并肩站着，一起望向远处街角或天空的东西用「あれ」。',act:'🔭 并肩望向远处目标'},
-      {tag:'三者以上疑问',t:'どれ（哪一个）',f:'どれ ＋ ですか（3个以上里挑1个）',st:'dist_do',stem:'ど（探照问号）',tail:'れ',jp:'あなたの傘は、どれですか。',zh:'你的伞是哪一把？',tip:'桌上摆着好几样东西挑不出是哪个，用「どれ」打问号！（二选一用どちら）。',act:'❓ 扫光追问是哪一个'}
+      {tag:'近我 0.5m',t:'これ（这个）',f:'これ ＋ は／を…（独立使用，不接名词）',st:'dist_ko',stem:'こ（手心圈）',tail:'れ',say:'これ',jp:'これは、日本語の本です。',zh:'这（我手里的）是日语书。',tip:'「こ」就在我自己手边摸得着的地方；尾巴带「れ」单打独斗当主语。',act:'🤚 拍拍我手心里的东西'},
+      {tag:'近你 2m',t:'それ（那个·你那边）',f:'それ ＋ は／を…（指听话人手边的物）',st:'dist_so',stem:'そ（你手边）',tail:'れ',say:'それ',jp:'それは、何ですか。',zh:'那（你手里的）是什么？',tip:'东西在对方手里或对方脚边时，绝不能说これ，要用「それ」指过去！',act:'🫵 指向对方手里的东西'},
+      {tag:'远方 15m',t:'あれ（那个·远处）',f:'あれ ＋ は／を…（离我俩都远）',st:'dist_a',stem:'あ（远方景）',tail:'れ',say:'あれ',jp:'あれは、図書館です。',zh:'远处那栋楼是图书馆。',tip:'我和你并肩站着，一起望向远处街角或天空的东西用「あれ」。',act:'🔭 并肩望向远处目标'},
+      {tag:'三者以上疑问',t:'どれ（哪一个）',f:'どれ ＋ ですか（3个以上里挑1个）',st:'dist_do',stem:'ど（探照问号）',tail:'れ',say:'どれ',jp:'あなたの傘は、どれですか。',zh:'你的伞是哪一把？',tip:'桌上摆着好几样东西挑不出是哪个，用「どれ」打问号！（二选一用どちら）。',act:'❓ 扫光追问是哪一个'}
     ]
   },
   'g5_5':{
     mode:'こそあど连体四距离',
     sum:'先看全景：この・その・あの・どの 把尾巴换成了胶水「の」，后面必须紧紧牵着一个名词走（绝不能说 このです）！',
     subs:[
-      {tag:'近我牵名词',t:'この ＋ 名词',f:'この ＋ 名词（我手边的这个…）',st:'dist_ko',stem:'この',tail:'傘（かさ）',jp:'この傘は、私のです。',zh:'（我手里的）这把伞是我的。',tip:'「こ」锁定我手边，「の」伸出小手牢牢牵住后面的「傘」！',act:'🤚 让「この」牵住我手边的伞'},
-      {tag:'近你牵名词',t:'その ＋ 名词',f:'その ＋ 名词（你那边的那个…）',st:'dist_so',stem:'その',tail:'本（ほん）',jp:'その本を、見せてください。',zh:'请给我看看（你手里的）那本书。',tip:'看着对方手里拿的书，用「その＋本」精准锁定对方圈子里的物品。',act:'🫵 让「その」锁定你手边的书'},
-      {tag:'远方牵名词',t:'あの ＋ 名词',f:'あの ＋ 名词（远处的那位/那个…）',st:'dist_a',stem:'あの',tail:'人（ひと）',jp:'あの人は、誰ですか。',zh:'远处那个人是谁？',tip:'远远指着街对面的人或店铺，「あの」后面照样必须跟上名词「人／店」。',act:'🔭 让「あの」聚焦远处那个人'},
-      {tag:'疑问牵名词',t:'どの ＋ 名词',f:'どの ＋ 名词（哪一个…？）',st:'dist_do',stem:'どの',tail:'鍵（かぎ）',jp:'部屋の鍵は、どの鍵ですか。',zh:'房间钥匙是哪把钥匙？',tip:'一串钥匙里问“哪一把钥匙”说「どの鍵」；若后面不跟名词就得退回「どれ」！',act:'❓ 用「どの」牵住名词提问'}
+      {tag:'近我牵名词',t:'この ＋ 名词',f:'この ＋ 名词（我手边的这个…）',st:'dist_ko',stem:'この',tail:'傘（かさ）',say:'この傘',jp:'この傘は、私のです。',zh:'（我手里的）这把伞是我的。',tip:'「こ」锁定我手边，「の」伸出小手牢牢牵住后面的「傘」！',act:'🤚 让「この」牵住我手边的伞'},
+      {tag:'近你牵名词',t:'その ＋ 名词',f:'その ＋ 名词（你那边的那个…）',st:'dist_so',stem:'その',tail:'本（ほん）',say:'その本',jp:'その本を、見せてください。',zh:'请给我看看（你手里的）那本书。',tip:'看着对方手里拿的书，用「その＋本」精准锁定对方圈子里的物品。',act:'🫵 让「その」锁定你手边的书'},
+      {tag:'远方牵名词',t:'あの ＋ 名词',f:'あの ＋ 名词（远处的那位/那个…）',st:'dist_a',stem:'あの',tail:'人（ひと）',say:'あの人',jp:'あの人は、誰ですか。',zh:'远处那个人是谁？',tip:'远远指着街对面的人或店铺，「あの」后面照样必须跟上名词「人／店」。',act:'🔭 让「あの」聚焦远处那个人'},
+      {tag:'疑问牵名词',t:'どの ＋ 名词',f:'どの ＋ 名词（哪一个…？）',st:'dist_do',stem:'どの',tail:'鍵（かぎ）',say:'どの鍵',jp:'部屋の鍵は、どの鍵ですか。',zh:'房间钥匙是哪把钥匙？',tip:'一串钥匙里问“哪一把钥匙”说「どの鍵」；若后面不跟名词就得退回「どれ」！',act:'❓ 用「どの」牵住名词提问'}
     ]
   },
   'g5_6':{
     mode:'こそあど场所四坐标',
     sum:'先看全景：指地点用 ここ・そこ・あそこ・どこ 四连拍！特别留意远方是特例四拍「あ・そ・こ」，下面逐个坐标踩点：',
     subs:[
-      {tag:'脚下近我',t:'ここ（这里）',f:'ここ（说话人双脚踩着的地方）',st:'dist_ko',stem:'こ（脚下圈）',tail:'こ',jp:'ここは、管理人室です。',zh:'这里是管理员室。',tip:'低头看自己脚下站着的这片圆圈，就是「ここ」。',act:'🤚 点亮脚下坐标「ここ」'},
-      {tag:'对面近你',t:'そこ（你那里）',f:'そこ（听话人所在的位置）',st:'dist_so',stem:'そ（你站处）',tail:'こ',jp:'そこに、座ってください。',zh:'请坐在你手边那儿。',tip:'指着对方身旁的椅子或窗口用「そこ」。',act:'🫵 点亮对方坐标「そこ」'},
-      {tag:'远方特例⚠',t:'あそこ（远处那边）',f:'あ ＋ そ ＋ こ（⚠多一拍そ！不是あこ！）',st:'dist_a',stem:'あ・そ（特例多一拍）',tail:'こ',jp:'駅は、あそこです。',zh:'车站在远处那边。',tip:'こそあど盘头号特例！远方地点不是あこ，中间多塞一个「そ」读四拍「あそこ」！',act:'🔭 拖长一拍点亮「あそこ」'},
-      {tag:'寻路疑问',t:'どこ（哪里）',f:'场所话题 ＋ は ＋ どこですか',st:'dist_do',stem:'ど（地图问号）',tail:'こ',jp:'トイレは、どこですか。',zh:'洗手间在哪里？',tip:'在日本街头问路第一救命句：「～はどこですか」。',act:'❓ 启动寻路雷达「どこ」'}
+      {tag:'脚下近我',t:'ここ（这里）',f:'ここ（说话人双脚踩着的地方）',st:'dist_ko',stem:'こ（脚下圈）',tail:'こ',say:'ここ',jp:'ここは、管理人室です。',zh:'这里是管理员室。',tip:'低头看自己脚下站着的这片圆圈，就是「ここ」。',act:'🤚 点亮脚下坐标「ここ」'},
+      {tag:'对面近你',t:'そこ（你那里）',f:'そこ（听话人所在的位置）',st:'dist_so',stem:'そ（你站处）',tail:'こ',say:'そこ',jp:'そこに、座ってください。',zh:'请坐在你手边那儿。',tip:'指着对方身旁的椅子或窗口用「そこ」。',act:'🫵 点亮对方坐标「そこ」'},
+      {tag:'远方特例⚠',t:'あそこ（远处那边）',f:'あ ＋ そ ＋ こ（⚠多一拍そ！不是あこ！）',st:'dist_a',stem:'あ・そ（特例多一拍）',tail:'こ',say:'あそこ',jp:'駅は、あそこです。',zh:'车站在远处那边。',tip:'こそあど盘头号特例！远方地点不是あこ，中间多塞一个「そ」读四拍「あそこ」！',act:'🔭 拖长一拍点亮「あそこ」'},
+      {tag:'寻路疑问',t:'どこ（哪里）',f:'场所话题 ＋ は ＋ どこですか',st:'dist_do',stem:'ど（地图问号）',tail:'こ',say:'どこ',jp:'トイレは、どこですか。',zh:'洗手间在哪里？',tip:'在日本街头问路第一救命句：「～はどこですか」。',act:'❓ 启动寻路雷达「どこ」'}
     ]
   },
   'g5_7':{
@@ -5626,8 +5634,8 @@ const GSUB_DB={
     mode:'完全列举 vs 举例列举',
     sum:'先看全景：连两个名词时，「と」是封死两端的方括号（就这么多），「や」是敞开右口的篮子（只举两例还有别的）！',
     subs:[
-      {tag:'全部列完',t:'A と B（和·仅此全部）',f:'名词A ＋ と ＋ 名词B',st:'br_closed',stem:'パン',tail:'と 牛乳',jp:'朝、パンと牛乳を買いました。',zh:'早上买了面包和牛奶（就买这两样）。',tip:'啪嗒合死方括号 `[面包, 牛奶]`，袋子里只有这两样，没有第三样！',act:'🔒 合死方括号「と」'},
-      {tag:'举例省略',t:'A や B（…和…之类）',f:'名词A ＋ や ＋ 名词B（常呼应 など）',st:'br_open',stem:'ペン',tail:'や ノート',jp:'机の上に、ペンやノートがあります。',zh:'桌上有笔、笔记本之类的东西（还有橡皮等）。',tip:'半开括号 `[笔, 本子, …` —— 只挑两样代表说一下，言外之意桌子上还有别的！',act:'🧺 敞开举例篮「や…」'}
+      {tag:'全部列完',t:'A と B（和·仅此全部）',f:'名词A ＋ と ＋ 名词B',st:'br_closed',stem:'パン',tail:'と 牛乳',say:'パンと牛乳',jp:'朝、パンと牛乳を買いました。',zh:'早上买了面包和牛奶（就买这两样）。',tip:'啪嗒合死方括号 `[面包, 牛奶]`，袋子里只有这两样，没有第三样！',act:'🔒 合死方括号「と」'},
+      {tag:'举例省略',t:'A や B（…和…之类）',f:'名词A ＋ や ＋ 名词B（常呼应 など）',st:'br_open',stem:'ペン',tail:'や ノート',say:'ペンやノート',jp:'机の上に、ペンやノートがあります。',zh:'桌上有笔、笔记本之类的东西（还有橡皮等）。',tip:'半开括号 `[笔, 本子, …` —— 只挑两样代表说一下，言外之意桌子上还有别的！',act:'🧺 敞开举例篮「や…」'}
     ]
   },
   'g5_16':{
@@ -5642,18 +5650,18 @@ const GSUB_DB={
     mode:'四大高频量词按形状分流',
     sum:'先看全景：日语数东西先看“几何形状”——圆团用「つ」、细长用「本」、扁平用「枚」、小颗粒硬块用「個」，放在「を」后面动词前面！',
     subs:[
-      {tag:'和语万能圆团',t:'～つ（ひとつ～とお）',f:'名词 ＋ を ＋ ひとつ／ふたつ… ＋ 动词',st:'cnt_tsu',stem:'おにぎりを',tail:'三つ（みっつ）',jp:'おにぎりを、三つください。',zh:'请给我三个饭团。',tip:'1～9全带「つ」，唯独10读「とお」不带つ！拿不准量词的小东西用它最安全。',act:'🍙 点算和语圆团「〜つ」'},
-      {tag:'细长管棒⚠音变',t:'～本（ほん／ぼん／ぽん）',f:'瓶子・伞・笔・电车 ＋ 数字＋本',st:'cnt_hon',stem:'お茶を',tail:'二本（にほん）',jp:'お茶を、二本買いました。',zh:'买了两瓶茶。',tip:'⚠不是数书！专数饮料瓶、雨伞、笔、树木！1/6/8/10变促音ぽん（いっぽん），3变浊音さんぼん！',act:'🍾 点算细长物「〜本」'},
-      {tag:'薄平片状',t:'～枚（まい·零音变最乖）',f:'纸・邮票・盘子・衬衫 ＋ 数字＋枚',st:'cnt_mai',stem:'切手を',tail:'三枚（さんまい）',jp:'切手を、三枚ください。',zh:'请给我三张邮票。',tip:'纸张、车票、盘子、T恤薄薄平平一片全用「枚」，从1到10完全不发生音变！',act:'🎫 叠放薄平片「〜枚」'},
-      {tag:'小巧立体块',t:'～個（こ／っこ）',f:'苹果・鸡蛋・橡皮・空箱 ＋ 数字＋個',st:'cnt_ko',stem:'りんごを',tail:'四個（よんこ）',jp:'りんごを、四個買いました。',zh:'买了四个苹果。',tip:'能握在手心的小圆块硬物用「個」，1/6/8/10发生促音变（いっこ・ろっこ・はっこ・じゅっこ）。',act:'🍎 装筐小硬块「〜個」'}
+      {tag:'和语万能圆团',t:'～つ（ひとつ～とお）',f:'名词 ＋ を ＋ ひとつ／ふたつ… ＋ 动词',st:'cnt_tsu',stem:'おにぎりを',tail:'三つ（みっつ）',say:'みっつ',jp:'おにぎりを、三つください。',zh:'请给我三个饭团。',tip:'1～9全带「つ」，唯独10读「とお」不带つ！拿不准量词的小东西用它最安全。',act:'🍙 点算和语圆团「〜つ」'},
+      {tag:'细长管棒⚠音变',t:'～本（ほん／ぼん／ぽん）',f:'瓶子・伞・笔・电车 ＋ 数字＋本',st:'cnt_hon',stem:'お茶を',tail:'二本（にほん）',say:'にほん',jp:'お茶を、二本買いました。',zh:'买了两瓶茶。',tip:'⚠不是数书！专数饮料瓶、雨伞、笔、树木！1/6/8/10变促音ぽん（いっぽん），3变浊音さんぼん！',act:'🍾 点算细长物「〜本」'},
+      {tag:'薄平片状',t:'～枚（まい·零音变最乖）',f:'纸・邮票・盘子・衬衫 ＋ 数字＋枚',st:'cnt_mai',stem:'切手を',tail:'三枚（さんまい）',say:'さんまい',jp:'切手を、三枚ください。',zh:'请给我三张邮票。',tip:'纸张、车票、盘子、T恤薄薄平平一片全用「枚」，从1到10完全不发生音变！',act:'🎫 叠放薄平片「〜枚」'},
+      {tag:'小巧立体块',t:'～個（こ／っこ）',f:'苹果・鸡蛋・橡皮・空箱 ＋ 数字＋個',st:'cnt_ko',stem:'りんごを',tail:'四個（よんこ）',say:'よんこ',jp:'りんごを、四個買いました。',zh:'买了四个苹果。',tip:'能握在手心的小圆块硬物用「個」，1/6/8/10发生促音变（いっこ・ろっこ・はっこ・じゅっこ）。',act:'🍎 装筐小硬块「〜個」'}
     ]
   },
   'g5_22':{
     mode:'い形容词现在肯定与否定',
     sum:'先看全景：い形容词自带活尾巴「い」——肯定时直接加です；否定时绝对不能加じゃない，必须把尾巴「い」掰弯成「く」再接「ないです」！',
     subs:[
-      {tag:'现在肯定',t:'～いです',f:'い形容词原形 ＋ です',st:'tense_ok',stem:'この部屋は 広',tail:'いです',jp:'この部屋は、広いです。',zh:'这个房间很宽敞。',tip:'肯定句最省心：保留小尾巴「い」，后面直接摆上礼貌章「です」。',act:'✨ 点亮原装尾巴「〜いです」'},
-      {tag:'现在否定⚠变形',t:'い ➔ くないです',f:'去掉词尾 い ＋ くないです（或 くありません）',st:'morph_dropi',stem:'今日は 寒',tail:'くないです',jp:'今日は、あまり寒くないです。',zh:'今天不太冷。',tip:'把「寒い」的尾巴「い」拔掉换成「く」，再挂否定「ないです」！（千万别说寒いじゃない）。',act:'🔧 拔掉「い」换装「くないです」'}
+      {tag:'现在肯定',t:'～いです',f:'い形容词原形 ＋ です',st:'tense_ok',stem:'この部屋は 広',tail:'いです',say:'広いです',jp:'この部屋は、広いです。',zh:'这个房间很宽敞。',tip:'肯定句最省心：保留小尾巴「い」，后面直接摆上礼貌章「です」。',act:'✨ 点亮原装尾巴「〜いです」'},
+      {tag:'现在否定⚠变形',t:'い ➔ くないです',f:'去掉词尾 い ＋ くないです（或 くありません）',st:'morph_dropi',stem:'今日は 寒',tail:'くないです',say:'寒くないです',jp:'今日は、あまり寒くないです。',zh:'今天不太冷。',tip:'把「寒い」的尾巴「い」拔掉换成「く」，再挂否定「ないです」！（千万别说寒いじゃない）。',act:'🔧 拔掉「い」换装「くないです」'}
     ]
   },
   'g5_23':{
@@ -5661,30 +5669,30 @@ const GSUB_DB={
     sum:'先看全景：な形容词（静か・きれい・有名・便利）平时把「な」藏在口袋里，只有右边紧挨着名词时才把小手「な」伸出来！',
     subs:[
       {tag:'句尾结句（藏起な）',t:'～です（不加な！）',f:'な形容词词干 ＋ です',st:'tense_ok',stem:'この公園は 静か',tail:'です',jp:'この公園は、静かです。',zh:'这座公园很安静。',tip:'站在句尾当谓语时，千万别露出「な」，直接接「です」（静かです・きれいです）！',act:'💮 句尾收手盖章「〜です」'},
-      {tag:'修饰名词（伸出な）',t:'～な ＋ 名词',f:'な形容词词干 ＋ な ＋ 名词',st:'morph_glue',stem:'静か',tail:'な 公園',jp:'静かな公園ですね。',zh:'真是个安静的公园啊。',tip:'一旦右边站了个名词「公園」，必须伸出连体小手「な」把它牵住（静かな公園）！',act:'🤝 伸出小手「な」牵住名词'}
+      {tag:'修饰名词（伸出な）',t:'～な ＋ 名词',f:'な形容词词干 ＋ な ＋ 名词',st:'morph_glue',stem:'静か',tail:'な 公園',say:'静かな公園',jp:'静かな公園ですね。',zh:'真是个安静的公园啊。',tip:'一旦右边站了个名词「公園」，必须伸出连体小手「な」把它牵住（静かな公園）！',act:'🤝 伸出小手「な」牵住名词'}
     ]
   },
   'g5_26':{
     mode:'形容词并列串签双通道',
     sum:'先看全景：把两个形容词串成“又…又…”时，い形容词走「い→くて」通道，な形容词和名词走「＋で」通道！',
     subs:[
-      {tag:'い形容词串签',t:'い ➔ くて',f:'い形容词去 い ＋ くて、后项',st:'morph_dropi',stem:'広（ひろ）',tail:'くて 明るい',jp:'この部屋は、広くて明るいです。',zh:'这个房间又宽敞又明亮。',tip:'把「広い」的「い」换成竹签「くて」，串起后面的「明るい」！',act:'🍡 把「い」换成串签「くて」'},
-      {tag:'な形容词/名词串签',t:'な形・名词 ＋ で',f:'な形容词词干／名词 ＋ で、后项',st:'morph_glue',stem:'静か',tail:'で きれい',jp:'この町は、静かできれいです。',zh:'这座小镇又安静又干净。',tip:'な形容词（静か・便利）和名词并列时，是「です」变成中顿「で」来牵线！',act:'🔗 扣入连接环「で」'}
+      {tag:'い形容词串签',t:'い ➔ くて',f:'い形容词去 い ＋ くて、后项',st:'morph_dropi',stem:'広（ひろ）',tail:'くて 明るい',say:'広くて明るい',jp:'この部屋は、広くて明るいです。',zh:'这个房间又宽敞又明亮。',tip:'把「広い」的「い」换成竹签「くて」，串起后面的「明るい」！',act:'🍡 把「い」换成串签「くて」'},
+      {tag:'な形容词/名词串签',t:'な形・名词 ＋ で',f:'な形容词词干／名词 ＋ で、后项',st:'morph_glue',stem:'静か',tail:'で きれい',say:'静かできれい',jp:'この町は、静かできれいです。',zh:'这座小镇又安静又干净。',tip:'な形容词（静か・便利）和名词并列时，是「です」变成中顿「で」来牵线！',act:'🔗 扣入连接环「で」'}
     ]
   },
   'g5_27':{
     mode:'比较句底座与胜出双角色',
     sum:'先看全景：比较句「A より B のほうが ～」里，谁跟「より」谁垫底当参照，谁跟「のほうが」谁翘高胜出！',
     subs:[
-      {tag:'参照底座',t:'A より（比起A…）',f:'比较基准 A ＋ より',st:'cmp_base',stem:'バス',tail:'より（比起巴士）',jp:'バスより、電車のほうが速いです。',zh:'比起公交车，电车更快。',tip:'「より」源于古语“从A出发往上看”——紧贴在「より」前面的永远是被比下去的参照垫脚石！',act:'🧱 垫入参照底座「Aより」'},
-      {tag:'胜出主角',t:'B のほうが（B这一方更…）',f:'胜出方 B ＋ のほうが ＋ 形容词',st:'cmp_win',stem:'電車の',tail:'ほうが 速い',jp:'果物では、りんごよりみかんのほうが好きです。',zh:'水果里比起苹果，我更喜欢橘子。',tip:'「方（ほう）」指方向/这一边——聚光灯打在「のほうが」托起的胜出冠军上！',act:'👑 托起胜出方「Bのほうが」'}
+      {tag:'参照底座',t:'A より（比起A…）',f:'比较基准 A ＋ より',st:'cmp_base',stem:'バス',tail:'より（比起巴士）',say:'バスより',jp:'バスより、電車のほうが速いです。',zh:'比起公交车，电车更快。',tip:'「より」源于古语“从A出发往上看”——紧贴在「より」前面的永远是被比下去的参照垫脚石！',act:'🧱 垫入参照底座「Aより」'},
+      {tag:'胜出主角',t:'B のほうが（B这一方更…）',f:'胜出方 B ＋ のほうが ＋ 形容词',st:'cmp_win',stem:'電車の',tail:'ほうが 速い',say:'電車のほうが速い',jp:'果物では、りんごよりみかんのほうが好きです。',zh:'水果里比起苹果，我更喜欢橘子。',tip:'「方（ほう）」指方向/这一边——聚光灯打在「のほうが」托起的胜出冠军上！',act:'👑 托起胜出方「Bのほうが」'}
     ]
   },
   'g5_29':{
     mode:'形容词与名词过去式分流',
     sum:'先看全景：变过去式“以前很…/昨天是…”时，い形容词自己内部变形「い→かった」，な形容词和名词直接把です换成「でした」！',
     subs:[
-      {tag:'い形容词过去',t:'い ➔ かったです',f:'い形容词去 い ＋ かったです',st:'morph_dropi',stem:'昨日は 暑',tail:'かったです',jp:'昨日は、とても暑かったです。',zh:'昨天非常热。',tip:'⚠不能说暑いでした！必须拔掉「い」换成过去印章「かった」＋です（否定过去是くなかったです）。',act:'🔥 拔掉「い」盖过去章「かった」'},
+      {tag:'い形容词过去',t:'い ➔ かったです',f:'い形容词去 い ＋ かったです',st:'morph_dropi',stem:'昨日は 暑',tail:'かったです',say:'暑かったです',jp:'昨日は、とても暑かったです。',zh:'昨天非常热。',tip:'⚠不能说暑いでした！必须拔掉「い」换成过去印章「かった」＋です（否定过去是くなかったです）。',act:'🔥 拔掉「い」盖过去章「かった」'},
       {tag:'な形容词/名词过去',t:'～でした',f:'な形容词词干／名词 ＋ でした',st:'tense_past',stem:'昨日は 雨',tail:'でした',jp:'昨日は、暇でした。／昨日は、雨でした。',zh:'昨天很闲。／昨天是雨天。',tip:'な形容词和名词自己是不会变形的，直接把句尾「です」升级成过去章「でした」就搞定！',act:'🗓 升级句尾过去章「でした」'}
     ]
   },
@@ -5700,49 +5708,49 @@ const GSUB_DB={
     mode:'「とき（…的时候）」三类接续全拆解',
     sum:'先看全景：「とき」本质上是形式名词（時），所以前面接名词、い形、な形、动词时要按“修饰名词”的规矩各走各桥！',
     subs:[
-      {tag:'① 名词接とき',t:'名词 ＋ の ＋ とき',f:'名词 ＋ の ＋ とき',st:'morph_glue',stem:'子ども',tail:'の とき',jp:'子どものとき、よく公園で遊びました。',zh:'小时候经常在公园玩。',tip:'两个名词（子ども＋時）撞在一起，中间必须滴一滴胶水「の」！',act:'🧷 滴入胶水「の＋とき」'},
-      {tag:'② 形容词接とき',t:'い形原形 ／ な形＋な ＋ とき',f:'忙しいとき ／ 暇なとき',st:'morph_glue',stem:'暇（ひま）',tail:'な とき',jp:'暇なとき、音楽を聞きます。',zh:'空闲的时候听音乐。',tip:'い形直接连（若いとき），な形容词因为后面是名词「とき」，必须伸出小手「な」（暇なとき）！',act:'🤝 伸出「な」牵住「とき」'},
-      {tag:'③ 动词原形 vs た形',t:'原形とき(前) vs た形とき(后)',f:'行くとき(去途中/前) ↔ 行ったとき(到了后)',st:'tense_past',stem:'日本へ 行った',tail:'とき',jp:'日本へ行ったとき、カメラを買いました。',zh:'去日本的时候（到了日本后），买了相机。',tip:'神级区分：原形＋とき＝动作还没做完（在路上买）；た形＋とき＝动作已落地完成（到日本后买）！',act:'🕰 切换落地完成态「た形＋とき」'}
+      {tag:'① 名词接とき',t:'名词 ＋ の ＋ とき',f:'名词 ＋ の ＋ とき',st:'morph_glue',stem:'子ども',tail:'の とき',say:'子どものとき',jp:'子どものとき、よく公園で遊びました。',zh:'小时候经常在公园玩。',tip:'两个名词（子ども＋時）撞在一起，中间必须滴一滴胶水「の」！',act:'🧷 滴入胶水「の＋とき」'},
+      {tag:'② 形容词接とき',t:'い形原形 ／ な形＋な ＋ とき',f:'忙しいとき ／ 暇なとき',st:'morph_glue',stem:'暇（ひま）',tail:'な とき',say:'暇なとき',jp:'暇なとき、音楽を聞きます。',zh:'空闲的时候听音乐。',tip:'い形直接连（若いとき），な形容词因为后面是名词「とき」，必须伸出小手「な」（暇なとき）！',act:'🤝 伸出「な」牵住「とき」'},
+      {tag:'③ 动词原形 vs た形',t:'原形とき(前) vs た形とき(后)',f:'行くとき(去途中/前) ↔ 行ったとき(到了后)',st:'tense_past',stem:'日本へ 行った',tail:'とき',say:'行ったとき',jp:'日本へ行ったとき、カメラを買いました。',zh:'去日本的时候（到了日本后），买了相机。',tip:'神级区分：原形＋とき＝动作还没做完（在路上买）；た形＋とき＝动作已落地完成（到日本后买）！',act:'🕰 切换落地完成态「た形＋とき」'}
     ]
   },
   'g5_36':{
     mode:'已完成 vs 未完成跨线对决',
     sum:'先看全景：问「もう～ましたか（已经做了吗？）」，做完了用「もう＋ました」，还没做千万别用ませんでした，要用持续未完态「まだ＋ていません」！',
     subs:[
-      {tag:'已跨线完成',t:'もう ～ました',f:'もう（已经）＋ 动词ました',st:'time_done',stem:'もう 晩ご飯を',tail:'食べました',jp:'もう、晩ご飯を食べました。',zh:'已经吃过晚饭了。',tip:'小人已经跨过完成线，干脆利落打勾「もう～ました」！',act:'✅ 跨过终点线打勾「もう」'},
-      {tag:'未跨线等待⚠',t:'まだ ～ていません',f:'まだ（还没）＋ 动词て形 ＋ いません',st:'time_notyet',stem:'まだ 宿題を',tail:'していません',jp:'いいえ、まだ宿題をしていません。',zh:'不，作业还没做呢（接下来还要做）。',tip:'⚠易错王！“还没做（但待会儿要做）”强调未完成状态正在持续，必须配「ていません」！',act:'⏳ 亮起未完待续灯「まだ～ていません」'}
+      {tag:'已跨线完成',t:'もう ～ました',f:'もう（已经）＋ 动词ました',st:'time_done',stem:'もう 晩ご飯を',tail:'食べました',say:'もう食べました',jp:'もう、晩ご飯を食べました。',zh:'已经吃过晚饭了。',tip:'小人已经跨过完成线，干脆利落打勾「もう～ました」！',act:'✅ 跨过终点线打勾「もう」'},
+      {tag:'未跨线等待⚠',t:'まだ ～ていません',f:'まだ（还没）＋ 动词て形 ＋ いません',st:'time_notyet',stem:'まだ 宿題を',tail:'していません',say:'まだしていません',jp:'いいえ、まだ宿題をしていません。',zh:'不，作业还没做呢（接下来还要做）。',tip:'⚠易错王！“还没做（但待会儿要做）”强调未完成状态正在持续，必须配「ていません」！',act:'⏳ 亮起未完待续灯「まだ～ていません」'}
     ]
   },
   'g5_37':{
     mode:'「～前に（在…之前）」双接续',
     sum:'先看全景：「前（まえ）」也是名词！前面接动词不管过去还是将来一律用【原形】，前面接名词必须加【の】！',
     subs:[
-      {tag:'动词接前に⚠必用原形',t:'动词原形 ＋ 前に',f:'动词辞书形（原形）＋ 前に',st:'span_start',stem:'寝る（原形！）',tail:'前に',jp:'寝る前に、本を読みます。',zh:'睡觉之前看书。（就算说昨天睡前看书，寝る也不变た！）',tip:'铁律：因为在看书那一刻“睡觉”还没发生，所以「前に」前面永远锁死动词原形！',act:'🔑 锁定原形接「前に」'},
-      {tag:'名词接前に',t:'名词 ＋ の ＋ 前に',f:'事件名词 ＋ の ＋ 前に',st:'morph_glue',stem:'食事（しょくじ）',tail:'の 前に',jp:'食事の前に、手を洗います。',zh:'吃饭（用餐）之前洗手。',tip:'「食事」「授業」是名词，连名词「前」当然要滴胶水「の」！',act:'🧷 滴入胶水「の前に」'}
+      {tag:'动词接前に⚠必用原形',t:'动词原形 ＋ 前に',f:'动词辞书形（原形）＋ 前に',st:'span_start',stem:'寝る（原形！）',tail:'前に',say:'寝る前に',jp:'寝る前に、本を読みます。',zh:'睡觉之前看书。（就算说昨天睡前看书，寝る也不变た！）',tip:'铁律：因为在看书那一刻“睡觉”还没发生，所以「前に」前面永远锁死动词原形！',act:'🔑 锁定原形接「前に」'},
+      {tag:'名词接前に',t:'名词 ＋ の ＋ 前に',f:'事件名词 ＋ の ＋ 前に',st:'morph_glue',stem:'食事（しょくじ）',tail:'の 前に',say:'食事の前に',jp:'食事の前に、手を洗います。',zh:'吃饭（用餐）之前洗手。',tip:'「食事」「授業」是名词，连名词「前」当然要滴胶水「の」！',act:'🧷 滴入胶水「の前に」'}
     ]
   },
   'g5_38':{
     mode:'「～た後で（在…之后）」双接续',
     sum:'先看全景：跟「前に」正好镜像相反！「後（あと）で」表示前事已了再做后事——接动词必用【た形】，接名词加【の】！',
     subs:[
-      {tag:'动词接後で⚠必用た形',t:'动词た形 ＋ 後で',f:'动词た形（完成态）＋ 後で',st:'tense_past',stem:'ご飯を 食べた',tail:'後で',jp:'ご飯を食べた後で、薬を飲みます。',zh:'吃完饭之后吃药。',tip:'饭必须先吃完了（食べた✓），才能跨过去吃药，所以前面永远用た形！',act:'✅ 先打完成勾「た」再接「後で」'},
-      {tag:'名词接後で',t:'名词 ＋ の ＋ 後で',f:'事件名词 ＋ の ＋ 後で',st:'morph_glue',stem:'授業（じゅぎょう）',tail:'の 後で',jp:'授業の後で、図書館に行きます。',zh:'下课之后去图书馆。',tip:'名词「授業」＋「の」＋「後で」，和「授業の前に」工整对称！',act:'🧷 扣入「の名词连接」'}
+      {tag:'动词接後で⚠必用た形',t:'动词た形 ＋ 後で',f:'动词た形（完成态）＋ 後で',st:'tense_past',stem:'ご飯を 食べた',tail:'後で',say:'食べた後で',jp:'ご飯を食べた後で、薬を飲みます。',zh:'吃完饭之后吃药。',tip:'饭必须先吃完了（食べた✓），才能跨过去吃药，所以前面永远用た形！',act:'✅ 先打完成勾「た」再接「後で」'},
+      {tag:'名词接後で',t:'名词 ＋ の ＋ 後で',f:'事件名词 ＋ の ＋ 後で',st:'morph_glue',stem:'授業（じゅぎょう）',tail:'の 後で',say:'授業の後で',jp:'授業の後で、図書館に行きます。',zh:'下课之后去图书馆。',tip:'名词「授業」＋「の」＋「後で」，和「授業の前に」工整对称！',act:'🧷 扣入「の名词连接」'}
     ]
   },
   'g5_40':{
     mode:'形容词变副词修饰动词双轨',
     sum:'先看全景：想让形容词去修饰后面的动词（如“早点起”“写干净点”），い形容词「い→く」，な形容词「＋に」！',
     subs:[
-      {tag:'い形变副词',t:'い ➔ く ＋ 动词',f:'い形容词去 い ＋ く ＋ 动词',st:'morph_dropi',stem:'早（はや）',tail:'く 起きます',jp:'明日は、早く起きます。',zh:'明天要早点起床。',tip:'把「早い」的尾巴「い」换成润滑扳手「く」，丝滑带动后面的动作「起きます」！',act:'⚙️ 把「い」换成副词扳手「く」'},
-      {tag:'な形变副词',t:'な形 ＋ に ＋ 动词',f:'な形容词词干 ＋ に ＋ 动词',st:'morph_glue',stem:'きれい',tail:'に 書きます',jp:'字を、きれいに書きます。',zh:'把字写得工整漂亮。',tip:'な形容词修饰名词用「な」，修饰动词则换成箭头钉「に」指向动作结果！',act:'🎯 装上副词箭头「に」'}
+      {tag:'い形变副词',t:'い ➔ く ＋ 动词',f:'い形容词去 い ＋ く ＋ 动词',st:'morph_dropi',stem:'早（はや）',tail:'く 起きます',say:'早く起きます',jp:'明日は、早く起きます。',zh:'明天要早点起床。',tip:'把「早い」的尾巴「い」换成润滑扳手「く」，丝滑带动后面的动作「起きます」！',act:'⚙️ 把「い」换成副词扳手「く」'},
+      {tag:'な形变副词',t:'な形 ＋ に ＋ 动词',f:'な形容词词干 ＋ に ＋ 动词',st:'morph_glue',stem:'きれい',tail:'に 書きます',say:'きれいに書きます',jp:'字を、きれいに書きます。',zh:'把字写得工整漂亮。',tip:'な形容词修饰名词用「な」，修饰动词则换成箭头钉「に」指向动作结果！',act:'🎯 装上副词箭头「に」'}
     ]
   },
   'g5_53':{
     mode:'「～ている」正在进行 vs 结果状态双义',
     sum:'先看全景：「动词て形＋いる」有两个核心画面——持续动作词表【正在做】，瞬间变化词表【做完后的状态一直留着】！',
     subs:[
-      {tag:'① 动作正在进行',t:'～ています（正在…）',f:'持续动作动词て形 ＋ います',st:'alive_yes',stem:'今 雨が 降っ',tail:'ています',jp:'今、雨が降っています。',zh:'现在正在下雨。',tip:'食べる・読む・降る 这类能持续拍视频的动作，加「ています」就是摄像机红点闪烁“正在进行中”！',act:'🎥 按下连拍录制「正在～」'},
-      {tag:'② 结果状态留存⚠',t:'～ています（着 / 处于…状态）',f:'住む・知る・結婚する 等て形 ＋ います',st:'tense_ok',stem:'東京に 住ん',tail:'でいます',jp:'私は、東京に住んでいます。',zh:'我住在东京。（搬进去后一直住着）',tip:'「知っています（知道）」「住んでいます（住着）」不是正在搬家，而是动作完成后状态一直保持到现在！',act:'📌 定格持续状态「～ています」'}
+      {tag:'① 动作正在进行',t:'～ています（正在…）',f:'持续动作动词て形 ＋ います',st:'alive_yes',stem:'今 雨が 降っ',tail:'ています',say:'降っています',jp:'今、雨が降っています。',zh:'现在正在下雨。',tip:'食べる・読む・降る 这类能持续拍视频的动作，加「ています」就是摄像机红点闪烁“正在进行中”！',act:'🎥 按下连拍录制「正在～」'},
+      {tag:'② 结果状态留存⚠',t:'～ています（着 / 处于…状态）',f:'住む・知る・結婚する 等て形 ＋ います',st:'tense_ok',stem:'東京に 住ん',tail:'でいます',say:'住んでいます',jp:'私は、東京に住んでいます。',zh:'我住在东京。（搬进去后一直住着）',tip:'「知っています（知道）」「住んでいます（住着）」不是正在搬家，而是动作完成后状态一直保持到现在！',act:'📌 定格持续状态「～ています」'}
     ]
   },
   'g5_60':{
@@ -5789,48 +5797,48 @@ const GSUB_DB={
     mode:'建议天平：最好做 vs 最好别做',
     sum:'先看全景：给别人提贴心建议「～ほうがいい」最容易踩时态坑——劝人【去做用た形】，劝人【别做用ない形】！',
     subs:[
-      {tag:'肯定建议⚠用た形',t:'动词た形 ＋ ほうがいい',f:'动词た形 ＋ ほうがいいですよ',st:'cmp_win',stem:'早く 寝た（た形！）',tail:'ほうがいい',jp:'熱がありますから、早く寝たほうがいいですよ。',zh:'你发烧了，最好早点睡哦。',tip:'⚠为什么用た形？想象“已经睡下去了”那个稳妥画面比没睡好，所以肯定建议更有力地用「た形」！',act:'⚖️ 压下稳妥建议「たほうがいい」'},
-      {tag:'否定建议用ない形',t:'动词ない形 ＋ ほうがいい',f:'动词ない形（原形否定）＋ ほうがいい',st:'tense_ng',stem:'お風呂に 入らない',tail:'ほうがいい',jp:'今日は、お風呂に入らないほうがいいですよ。',zh:'今天最好别泡澡哦。',tip:'劝阻别人“最好别做”时，不用た形，直接用现在否定「ない形＋ほうがいい」！',act:'🛑 亮起劝阻牌「ないほうがいい」'}
+      {tag:'肯定建议⚠用た形',t:'动词た形 ＋ ほうがいい',f:'动词た形 ＋ ほうがいいですよ',st:'cmp_win',stem:'早く 寝た（た形！）',tail:'ほうがいい',say:'寝たほうがいい',jp:'熱がありますから、早く寝たほうがいいですよ。',zh:'你发烧了，最好早点睡哦。',tip:'⚠为什么用た形？想象“已经睡下去了”那个稳妥画面比没睡好，所以肯定建议更有力地用「た形」！',act:'⚖️ 压下稳妥建议「たほうがいい」'},
+      {tag:'否定建议用ない形',t:'动词ない形 ＋ ほうがいい',f:'动词ない形（原形否定）＋ ほうがいい',st:'tense_ng',stem:'お風呂に 入らない',tail:'ほうがいい',say:'入らないほうがいい',jp:'今日は、お風呂に入らないほうがいいですよ。',zh:'今天最好别泡澡哦。',tip:'劝阻别人“最好别做”时，不用た形，直接用现在否定「ない形＋ほうがいい」！',act:'🛑 亮起劝阻牌「ないほうがいい」'}
     ]
   },
   'g5_75':{
     mode:'自然变化「成为/变得」双轨接续',
     sum:'先看全景：「なる」表示事物自己发生变化（天变暖了、当上老师了）——い形容词走「い→くなる」，な形容词和名词走「＋になる」！',
     subs:[
-      {tag:'い形容词变なる',t:'い ➔ くなる',f:'い形容词去 い ＋ くなります',st:'morph_dropi',stem:'部屋が 暖か',tail:'くなりました',jp:'部屋が、暖かくなりました。',zh:'房间变暖和了。',tip:'跟副词形一模一样！拔掉「い」换上「く」，再接自动变化动词「なる」。',act:'🌡 升温渐变「～くなる」'},
-      {tag:'な形容词/名词变なる',t:'な形・名词 ＋ になる',f:'きれい／先生／春 ＋ に ＋ なります',st:'morph_glue',stem:'元気 ／ 春',tail:'に なりました',jp:'もう、春になりましたね。',zh:'已经到春天（变成春天）了呢。',tip:'「に」指向变化最终抵达的新状态/新身份：春になる（入春）、先生になる（当老师）、きれいになる（变漂亮）！',act:'🌸 抵达新状态「～になる」'}
+      {tag:'い形容词变なる',t:'い ➔ くなる',f:'い形容词去 い ＋ くなります',st:'morph_dropi',stem:'部屋が 暖か',tail:'くなりました',say:'暖かくなりました',jp:'部屋が、暖かくなりました。',zh:'房间变暖和了。',tip:'跟副词形一模一样！拔掉「い」换上「く」，再接自动变化动词「なる」。',act:'🌡 升温渐变「～くなる」'},
+      {tag:'な形容词/名词变なる',t:'な形・名词 ＋ になる',f:'きれい／先生／春 ＋ に ＋ なります',st:'morph_glue',stem:'元気 ／ 春',tail:'に なりました',say:'春になりました',jp:'もう、春になりましたね。',zh:'已经到春天（变成春天）了呢。',tip:'「に」指向变化最终抵达的新状态/新身份：春になる（入春）、先生になる（当老师）、きれいになる（变漂亮）！',act:'🌸 抵达新状态「～になる」'}
     ]
   },
   'g5_76':{
     mode:'人为改造 / 点单决定「する」双轨',
     sum:'先看全景：对比 #75「なる（自己变）」，「する」是人伸手去把它弄成那样（或点菜拍板选某样）——同样分「い→くする」与「な/名＋にする」！',
     subs:[
-      {tag:'い形人为调节',t:'い ➔ くします',f:'い形容词去 い ＋ くします',st:'morph_dropi',stem:'音を 小さ',tail:'くします',jp:'テレビの音を、小さくします。',zh:'把电视声音调小。',tip:'不是声音自己变小（小さくなる），而是我动手按遥控器把它调小（小さくする）！',act:'🎛 动手旋钮调成「～くする」'},
-      {tag:'な形改造 / 名词点菜决定',t:'な形・名词 ＋ にします',f:'きれいにする（弄干净）／ コーヒーにする（决定点咖啡）',st:'morph_glue',stem:'部屋を きれい ／ 私は カレー',tail:'にします',jp:'部屋をきれいにします。／私はカレーにします。',zh:'把房间打扫干净。／我点咖喱饭（就选咖喱了）。',tip:'一招两用：接な形是“动手弄得…”；在餐厅接食物名词「～にします」就是地道的“我要这个”！',act:'🍛 拍板改造/点单「～にする」'}
+      {tag:'い形人为调节',t:'い ➔ くします',f:'い形容词去 い ＋ くします',st:'morph_dropi',stem:'音を 小さ',tail:'くします',say:'小さくします',jp:'テレビの音を、小さくします。',zh:'把电视声音调小。',tip:'不是声音自己变小（小さくなる），而是我动手按遥控器把它调小（小さくする）！',act:'🎛 动手旋钮调成「～くする」'},
+      {tag:'な形改造 / 名词点菜决定',t:'な形・名词 ＋ にします',f:'きれいにする（弄干净）／ コーヒーにする（决定点咖啡）',st:'morph_glue',stem:'部屋を きれい ／ 私は カレー',tail:'にします',say:'きれいにします',jp:'部屋をきれいにします。／私はカレーにします。',zh:'把房间打扫干净。／我点咖喱饭（就选咖喱了）。',tip:'一招两用：接な形是“动手弄得…”；在餐厅接食物名词「～にします」就是地道的“我要这个”！',act:'🍛 拍板改造/点单「～にする」'}
     ]
   },
   'g5_80':{
     mode:'大小主语双镜头推拉分镜',
     sum:'先看全景：日本名句「象は鼻が長い（大象鼻子长）」绝不说两个は，而是先用广角大灯「は」照出整体话题，再用特写框「が」锁住局部特征！',
     subs:[
-      {tag:'第1镜：广角锁整体',t:'整体话题 ＋ は',f:'大范围主体 ＋ は……',st:'lens_wa',stem:'姉（あね）',tail:'は（大聚光灯）',jp:'姉は、髪が長いです。',zh:'姐姐呀——头发很长。',tip:'先把大聚光灯「は」稳稳打在整个人或整座店（「姉は」「この店は」）身上。',act:'🔦 第一步：打亮广角话题「は」'},
-      {tag:'第2镜：特写框局部',t:'局部特征 ＋ が ＋ 形容词',f:'……部分属性 ＋ が ＋ 形容词',st:'lens_ga',stem:'髪（かみ）',tail:'が 長いです',jp:'福の湯は、お湯が熱いです。',zh:'福之汤澡堂呢，池水很烫。',tip:'镜头急速推近！用取景框「が」精准框住整体里的那一个部位（头发/池水/鼻子）做描写！',act:'📷 第二步：推近特写框「が」'}
+      {tag:'第1镜：广角锁整体',t:'整体话题 ＋ は',f:'大范围主体 ＋ は……',st:'lens_wa',stem:'姉（あね）',tail:'は（大聚光灯）',say:'姉は',jp:'姉は、髪が長いです。',zh:'姐姐呀——头发很长。',tip:'先把大聚光灯「は」稳稳打在整个人或整座店（「姉は」「この店は」）身上。',act:'🔦 第一步：打亮广角话题「は」'},
+      {tag:'第2镜：特写框局部',t:'局部特征 ＋ が ＋ 形容词',f:'……部分属性 ＋ が ＋ 形容词',st:'lens_ga',stem:'髪（かみ）',tail:'が 長いです',say:'髪が長いです',jp:'福の湯は、お湯が熱いです。',zh:'福之汤澡堂呢，池水很烫。',tip:'镜头急速推近！用取景框「が」精准框住整体里的那一个部位（头发/池水/鼻子）做描写！',act:'📷 第二步：推近特写框「が」'}
     ]
   },
   'g5_81':{
     mode:'「何」的 なに vs なん 读音切换规则',
     sum:'先看全景：同一个汉字「何」，有时读「なに」有时读「なん」，不用死背词表，看它后面紧挨着什么音一秒切换！',
     subs:[
-      {tag:'舌尖省力变拨音',t:'读「なん（nan）」',f:'遇 d/t/n 行（です・の・と）或量词前读 なん',st:'morph_glue',stem:'何（なん）',tail:'ですか ／ 何人 ／ 何時',jp:'これは、何（なん）ですか。',zh:'这是什么？（何時なんじ・何歳なんさい・何の本なんのほん）',tip:'后面是「です(d)・の(n)・と(t)」舌尖顶上齿龈，把に缩成鼻音「なん」嘴巴最省力；接量词也一律读なん！',act:'🔔 触发舌尖省力音「なん」'},
-      {tag:'原装开口音',t:'读「なに（nani）」',f:'接 を・が・も 或单独发问时读 なに',st:'tense_q',stem:'何（なに）',tail:'を 買いますか',jp:'コンビニで、何（なに）を買いますか。',zh:'在便利店买什么？',tip:'接「を（何を）」「が（何が）」或单独惊讶喊一声“纳尼（なに）？！”时，保持响亮原音「なに」！',act:'💬 喊出原装音「なに」'}
+      {tag:'舌尖省力变拨音',t:'读「なん（nan）」',f:'遇 d/t/n 行（です・の・と）或量词前读 なん',st:'morph_glue',stem:'何（なん）',tail:'ですか ／ 何人 ／ 何時',say:'なん',jp:'これは、何（なん）ですか。',zh:'这是什么？（何時なんじ・何歳なんさい・何の本なんのほん）',tip:'后面是「です(d)・の(n)・と(t)」舌尖顶上齿龈，把に缩成鼻音「なん」嘴巴最省力；接量词也一律读なん！',act:'🔔 触发舌尖省力音「なん」'},
+      {tag:'原装开口音',t:'读「なに（nani）」',f:'接 を・が・も 或单独发问时读 なに',st:'tense_q',stem:'何（なに）',tail:'を 買いますか',say:'なに',jp:'コンビニで、何（なに）を買いますか。',zh:'在便利店买什么？',tip:'接「を（何を）」「が（何が）」或单独惊讶喊一声“纳尼（なに）？！”时，保持响亮原音「なに」！',act:'💬 喊出原装音「なに」'}
     ]
   },
   'g5_90':{
     mode:'代词「の（…的那个）」双接续',
     sum:'先看全景：买东西指着说“请给我大的那个 / 漂亮的那个”，用「の」代替说过的名词——い形直接接，な形必须先伸手「な」再接「の」！',
     subs:[
-      {tag:'い形容词直接代指',t:'い形 ＋ の',f:'大きい／赤い／安い ＋ の（＝那个东西）',st:'morph_dropi',stem:'大きいの（＝大きい袋）',tail:'を ください',jp:'すみません、大きいのをください。',zh:'劳驾，请给我大的那个。',tip:'い形容词本来就能直接接名词，把名词换成替身球「の」，直接拼成「大きいの・赤いの」！',act:'🔴 换上名词替身球「い形＋の」'},
-      {tag:'な形容词⚠加な代指',t:'な形 ＋ な ＋ の',f:'きれい／静か／丈夫 ＋ な ＋ の',st:'morph_glue',stem:'きれいな',tail:'の（＝きれいな花）',jp:'もっと、きれいなのをください。',zh:'请给我更漂亮的那一朵。',tip:'因为替身「の」抵得上一个真名词，所以な形容词面对它照样得伸出小手「な」→「きれいなの」！',act:'✨ 伸手牵住替身球「な＋の」'}
+      {tag:'い形容词直接代指',t:'い形 ＋ の',f:'大きい／赤い／安い ＋ の（＝那个东西）',st:'morph_dropi',stem:'大きいの（＝大きい袋）',tail:'を ください',say:'大きいの',jp:'すみません、大きいのをください。',zh:'劳驾，请给我大的那个。',tip:'い形容词本来就能直接接名词，把名词换成替身球「の」，直接拼成「大きいの・赤いの」！',act:'🔴 换上名词替身球「い形＋の」'},
+      {tag:'な形容词⚠加な代指',t:'な形 ＋ な ＋ の',f:'きれい／静か／丈夫 ＋ な ＋ の',st:'morph_glue',stem:'きれいな',tail:'の（＝きれいな花）',say:'きれいなの',jp:'もっと、きれいなのをください。',zh:'请给我更漂亮的那一朵。',tip:'因为替身「の」抵得上一个真名词，所以な形容词面对它照样得伸出小手「な」→「きれいなの」！',act:'✨ 伸手牵住替身球「な＋の」'}
     ]
   },
   'g_o3':{
@@ -5854,8 +5862,8 @@ const GSUB_DB={
     mode:'「そうだ」传闻听说 vs 眼看样态大区分',
     sum:'先看全景：日语里长相一样的「そうです」藏着两套完全不同的语法——【普通形＋そうだ＝听说】vs【连用形/词干＋そうだ＝眼看快要…】！',
     subs:[
-      {tag:'耳朵听来·传闻转播',t:'普通形 ＋ そうです（听说…）',f:'天気予報によると ＋ 句子普通形 ＋ そうです',st:'favor_in',stem:'明日は 雪が 降る（原形！）',tail:'そうです',jp:'天気予報によると、明日は雪が降るそうです。',zh:'据天气预报说，明天会下雪。',tip:'保留完整普通形（降る・降った・おいしい），前面常呼应「～によると」，当个原话转播员！',act:'📺 接收电波转播「原形＋そうです」'},
-      {tag:'眼睛看到·样态预兆⚠',t:'去ます／去い ＋ そうです（眼看要…）',f:'降りそう（快下了）／ おいしそう（看着真香）',st:'morph_dropi',stem:'空が 暗くて 雨が 降り',tail:'そうです',jp:'今にも、雨が降りそうです。',zh:'看天色眼看就要下雨了！',tip:'⚠把「ます」或「い」砍掉直接贴「そう」！不是听别人说，而是亲眼看见乌云压顶或菜冒香气！',act:'👀 砍掉词尾看预兆「降りそう」'}
+      {tag:'耳朵听来·传闻转播',t:'普通形 ＋ そうです（听说…）',f:'天気予報によると ＋ 句子普通形 ＋ そうです',st:'favor_in',stem:'明日は 雪が 降る（原形！）',tail:'そうです',say:'降るそうです',jp:'天気予報によると、明日は雪が降るそうです。',zh:'据天气预报说，明天会下雪。',tip:'保留完整普通形（降る・降った・おいしい），前面常呼应「～によると」，当个原话转播员！',act:'📺 接收电波转播「原形＋そうです」'},
+      {tag:'眼睛看到·样态预兆⚠',t:'去ます／去い ＋ そうです（眼看要…）',f:'降りそう（快下了）／ おいしそう（看着真香）',st:'morph_dropi',stem:'空が 暗くて 雨が 降り',tail:'そうです',say:'降りそうです',jp:'今にも、雨が降りそうです。',zh:'看天色眼看就要下雨了！',tip:'⚠把「ます」或「い」砍掉直接贴「そう」！不是听别人说，而是亲眼看见乌云压顶或菜冒香气！',act:'👀 砍掉词尾看预兆「降りそう」'}
     ]
   }
 };
@@ -5913,7 +5921,7 @@ function renderGSubStage(sub,gid,si){
     visual=`<svg viewBox="0 0 320 88" class="gsub-svg"><rect x="22" y="26" width="116" height="38" rx="8" fill="#1a264b" stroke="#5fe0ff" stroke-width="1.8"/><text x="80" y="50" text-anchor="middle" font-size="13" fill="#bfefff" lang="ja">${esc(sub.stem)}</text><text x="152" y="50" text-anchor="middle" font-size="18" fill="#ffc75f">🔗</text><g class="gsub-anim-target"><rect x="170" y="22" width="128" height="46" rx="10" fill="#17352e" stroke="#7fd1a8" stroke-width="2.2"/><text x="234" y="50" text-anchor="middle" font-size="14" font-weight="bold" fill="#a8ffcf" lang="ja">${esc(sub.tail)}</text></g></svg>`;
   }
 
-  return `<div class="gsub-stage" data-gsub-fire="1" data-say="${esc(sub.tail||'')}">
+  return `<div class="gsub-stage" data-gsub-fire="1" data-say="${esc(sub.say||sub.tail||'')}">
     <div class="ms-head"><span>🎯 单独专属交互画面 · ${esc(sub.tag)}</span><em class="ms-act-pill">👆 点下方机关看动画，听这个说法</em></div>
     ${visual}
     <div class="gsub-actbar"><button type="button" class="btn sm gsub-trig">${esc(sub.act||'⚡ 点击触发专属交互演示')}</button></div>
@@ -6080,7 +6088,7 @@ document.addEventListener('click',e=>{
   if(gf){
     gf.classList.remove('fired');void gf.offsetWidth;gf.classList.add('fired');
     tone('light');
-    if(gf.dataset.say)speak(gf.dataset.say);/* 12-03 糖糖「点这个交互不要读例句」：只读机关上的这个说法（sub.tail） */
+    if(gf.dataset.say)speak(gf.dataset.say);/* 12-03 糖糖「点这个交互不要读例句」：只读机关上的词或语法片段，不读例句 */
     return;
   }
 
@@ -6237,32 +6245,67 @@ return '';}
 const pickV=()=>{try{const vs=SY.getVoices();if(vs&&vs.length){VOK=true;JA=vs.find(v=>/^ja/i.test(v.lang))||null;}}catch(e){}};
 if(SY){pickV();try{SY.addEventListener('voiceschanged',pickV);}catch(e){try{SY.onvoiceschanged=pickV;}catch(_){}}}
 const SRC=[q=>'https://dict.youdao.com/dictvoice?le=jap&type=2&audio='+q,q=>'https://fanyi.baidu.com/gettts?lan=jp&spd=3&source=web&text='+q,q=>'https://tts.baidu.com/text2audio?lan=jp&ie=UTF-8&spd=4&text='+q,q=>'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ja&q='+q];
-let good=0,RUN=null,CUR=null;const CACHE=new Map();
+let good=0,RUN=null,CUR=null,duckOwner=null,duckT=null;const CACHE=new Map();
+function setSayDuck(owner,on){
+  if(on){duckOwner=owner;}else{if(duckOwner!==owner||owner===null)return;duckOwner=null;}
+  /* 12-04 保底：有的安卓浏览器长句读完不发 onend，最多压 20 秒就自己恢复，免得音乐一直很小 */
+  clearTimeout(duckT);duckT=null;
+  if(on)duckT=setTimeout(()=>{duckT=null;if(duckOwner===owner){duckOwner=null;try{window.bgmDuck&&window.bgmDuck(false);}catch(e){}}},20000);
+  try{if(window.bgmDuck)window.bgmDuck(on);}catch(e){}
+}
 /* 发音记录：设置 →「测试声音」会显示最近几次走的哪条路、成没成（12-03 查「听整句没声音」用） */
 const SLOG=window.__sayLog=[];const lg=m=>{const d=new Date();SLOG.push(`${d.getMinutes()}:${String(d.getSeconds()).padStart(2,'0')} ${m}`);if(SLOG.length>16)SLOG.shift();};
 const mk=(t,si)=>{const a=new Audio();a.preload='auto';a.src=SRC[si](encodeURIComponent(t));return a;};
 function fetchA(t){let c=CACHE.get(t);if(!c){c={a:mk(t,good),si:good};CACHE.set(t,c);if(CACHE.size>60)CACHE.delete(CACHE.keys().next().value);try{c.a.load();}catch(e){}}return c;}
 const chunks=t=>{if([...t].length<=22)return [t];const m=t.match(/[^。！？!?]+[。！？!?」』）]*/g)||[t];const o=[];m.forEach(x=>{x=x.trim();if(!x)return;if(o.length&&[...o[o.length-1]].length<6)o[o.length-1]+=x;else o.push(x);});return o;};
 function playOne(t,run,done){let tried=0;const c=fetchA(t);
-const go=()=>{if(RUN!==run)return;const a=c.a;let st=false;
+const go=()=>{if(RUN!==run)return;const a=c.a;let st=false,playing=false;const voice=Symbol();
 const fail=()=>{if(st)return;st=true;clearTimeout(to);a.onended=a.onerror=a.onplaying=null;tried++;lg(`在线线路${c.si+1} 失败`);if(tried>=SRC.length){CACHE.delete(t);if(RUN===run&&!window.__sayWarned){window.__sayWarned=1;toast('🔇 在线发音连不上，换个浏览器（Chrome / Edge）试试');}return;}c.si=(c.si+1)%SRC.length;c.a=mk(t,c.si);go();};
-const to=setTimeout(fail,2800);a.onerror=fail;a.onplaying=()=>{st=true;clearTimeout(to);good=c.si;lg(`在线线路${c.si+1} 开始播「${t.slice(0,8)}」`);if(RUN===run){try{SY&&SY.cancel();}catch(e){}}else{try{a.pause();}catch(e){}}};a.onended=()=>{lg(`播完 ${isFinite(a.duration)?a.duration.toFixed(1)+'秒':''}`);if(RUN===run)done&&done();};
+const to=setTimeout(fail,2800);a.onerror=()=>{if(playing){playing=false;setSayDuck(voice,false);}else fail();};
+a.onplaying=()=>{
+  if(RUN!==run){if(RUN===null||netAudio!==a)try{a.pause();}catch(e){}return;}
+  if(st&&!playing)return;
+  st=playing=true;clearTimeout(to);setSayDuck(voice,true);good=c.si;
+  lg(`在线线路${c.si+1} 开始播「${t.slice(0,8)}」`);try{SY&&SY.cancel();}catch(e){}
+};
+a.onended=()=>{if(!playing||RUN!==run)return;playing=false;setSayDuck(voice,false);lg(`播完 ${isFinite(a.duration)?a.duration.toFixed(1)+'秒':''}`);done&&done();};
 try{if(netAudio&&netAudio!==a)netAudio.pause();}catch(e){}netAudio=a;CUR=a;try{a.currentTime=0;}catch(e){}try{const r=.9*(window.__sayK||1);a.defaultPlaybackRate=r;a.playbackRate=r;a.preservesPitch=true;}catch(e){}
 try{const p=a.play();if(p&&p.catch)p.catch(fail);}catch(e){fail();}};go();}
 speakOnline=function(t){const run=RUN=Symbol(),cs=chunks(t);let i=0;const next=()=>{if(i>=cs.length)return;const c=cs[i++];if(i<cs.length)fetchA(cs[i]);playOne(c,run,next);};next();};
 window.speakWarm=function(t){try{t=String(t||'').split(' / ')[0].trim();if(!t||JA||(SY&&!VOK))return;fetchA(chunks(t)[0]);}catch(e){}};
 /* 只留一个声音：新读一句先停掉上一句；离开页面、退出游戏时全部停掉 */
-let FT=null;const stopSay=function(){RUN=null;clearTimeout(FT);FT=null;try{if(netAudio)netAudio.pause();}catch(e){}try{SY&&SY.cancel();}catch(e){}};window.stopSay=stopSay;
-const _spk=speak;speak=function(t){const s=String(t||'').split(' / ')[0].trim();if(!s)return;stopSay();
-/* 语音列表还没回来：先按日语直接读，不绕网络 */
-if(SY&&!JA&&!VOK){try{const u=new SpeechSynthesisUtterance(s);u.lang='ja-JP';u.rate=.9*(window.__sayK||1);let ok=false,gone=false;u.onstart=()=>{if(gone){try{SY.cancel();}catch(e){}return;}ok=true;};u.onerror=()=>{if(!ok&&!gone){ok=true;speakOnline(s);}};
-FT=setTimeout(()=>{FT=null;if(!ok&&!SY.speaking){ok=true;lg('手机语音没反应，改在线');try{SY.cancel();}catch(e){}pickV();if(JA)_spk(t);else{gone=true;speakOnline(s);}}},700);lg('手机语音（未列出日语）「'+s.slice(0,8)+'」');SY.speak(u);return;}catch(e){}}
-/* 有日语语音：读不出来（没开始）就再试一次，还不行改走在线发音（有的安卓浏览器 cancel 后紧接着 speak 会被吞掉） */
-if(SY&&JA){try{let ok=false,tries=0;const mkU=()=>{const u=new SpeechSynthesisUtterance(s);u.lang='ja-JP';u.voice=JA;u.rate=.85*(window.__sayK||1);
-  u.onstart=()=>{ok=true;lg('日语语音 开始「'+s.slice(0,8)+'」');};u.onerror=ev=>{const er=ev&&ev.error||'';lg('日语语音 出错 '+er);if(!ok&&er!=='interrupted'&&er!=='canceled'){ok=true;clearTimeout(FT);speakOnline(s);}};return u;};
- const go=()=>{tries++;SY.speak(mkU());FT=setTimeout(()=>{FT=null;if(ok||SY.speaking)return;if(tries<2){lg('日语语音没开始，重试');try{SY.cancel();}catch(e){}setTimeout(go,60);}else{ok=true;lg('日语语音还是没声，改在线');try{SY.cancel();}catch(e){}speakOnline(s);}},1100);};
- go();return;}catch(e){lg('日语语音异常');}}
-lg('在线发音「'+s.slice(0,8)+'」');return _spk(t);};
+let FT=null,activeSay=null;
+const clearSayTimer=()=>{clearTimeout(FT);FT=null;};
+const stopSay=function(){activeSay=null;RUN=null;clearSayTimer();setSayDuck(duckOwner,false);try{if(netAudio)netAudio.pause();}catch(e){}try{SY&&SY.cancel();}catch(e){}};window.stopSay=stopSay;
+speak=function(t){const s=String(t||'').split(' / ')[0].trim();if(!s)return;stopSay();
+  const request=activeSay=Symbol(),current=()=>activeSay===request;
+  const fallback=()=>{if(!current())return;clearSayTimer();try{SY&&SY.cancel();}catch(e){}lg('在线发音「'+s.slice(0,8)+'」');speakOnline(s);};
+  if(!SY||(!JA&&VOK)){fallback();return;}
+  const tryNative=(voice,retry)=>{
+    if(!current())return;
+    let settled=false,started=false;const owner=Symbol();
+    const noStart=(timedOut)=>{
+      if(settled||!current())return;settled=true;clearSayTimer();
+      if(timedOut&&retry){
+        if(!voice)pickV();
+        if(JA){lg('日语语音没开始，重试');try{SY.cancel();}catch(e){}FT=setTimeout(()=>{FT=null;tryNative(JA,false);},60);return;}
+      }
+      lg('手机语音没开始，改在线');fallback();
+    };
+    try{
+      const u=new SpeechSynthesisUtterance(s);u.lang='ja-JP';
+      if(voice)u.voice=voice;
+      u.rate=(voice ? .85 : .9)*(window.__sayK||1);
+      u.onstart=()=>{if(settled||!current())return;settled=started=true;clearSayTimer();setSayDuck(owner,true);lg('日语语音 开始「'+s.slice(0,8)+'」');};
+      u.onend=()=>{if(!current()||!started)return;started=false;setSayDuck(owner,false);};
+      u.onerror=ev=>{if(!current())return;lg('日语语音 出错 '+(ev&&ev.error||''));if(started){started=false;setSayDuck(owner,false);return;}noStart(false);};
+      // speaking 可能已为 true，但没触发 onstart；不能用它判断真的开始播放。
+      FT=setTimeout(()=>noStart(true),voice?1100:700);
+      SY.speak(u);
+    }catch(e){noStart(false);}
+  };
+  tryNative(JA,true);
+};
 const _csS=closeSheet;closeSheet=function(){if($('sheet').classList.contains('on'))stopSay();return _csS.apply(this,arguments);};
 const _cqS=closeQuiz;closeQuiz=function(){stopSay();return _cqS.apply(this,arguments);};
 let bgmAway=false;const away=()=>{stopSay();try{if(BGM.timer){bgmAway=true;bgmStop();}if(BGM.ctx&&BGM.ctx.state==='running')BGM.ctx.suspend();}catch(e){}};
@@ -28996,28 +29039,51 @@ document.head.appendChild(st);
 const ov=document.createElement('div');ov.id='lzOv';ov.innerHTML='<div class="bx"><h4 id="lzH"></h4><div class="br"><i id="lzB"></i></div><div class="tx"><span id="lzP"></span><span id="lzS"></span></div><div class="tx"><span id="lzT"></span></div><div class="ms" id="lzM"></div><button class="btn" id="lzR" style="display:none">重新加载</button></div>';document.body.appendChild(ov);
 const top=document.createElement('div');top.id='lzTop';document.body.appendChild(top);
 const mb=n=>(n/1048576).toFixed(1)+' MB';
-function fetchPart(k,onp){if(PEND[k])return PEND[k];
+function cancelPart(k){const old=PEND[k];if(!old)return;delete PEND[k];try{old.ctl&&old.ctl.abort();}catch(e){}}
+function fetchPart(k,onp){
+ if(have.has(k))return Promise.resolve(true);
+ let rec=PEND[k];
+ if(rec){if(onp){rec.listeners.add(onp);if(rec.got)onp(rec.got);}return rec.promise;}
+ let ctl=null;try{ctl=new AbortController();}catch(e){}
+ rec={ctl,listeners:new Set(onp?[onp]:[]),got:0,promise:null};PEND[k]=rec;
+ const live=()=>{if(PEND[k]!==rec)throw Object.assign(new Error('已重新加载'),{name:'AbortError'});};
  const url=(k==='dict'?'dict.json':'hb'+k+'.json')+'?v='+VER;
- PEND[k]=fetch(url).then(res=>{if(!res.ok)throw new Error('HTTP '+res.status);const rd=res.body.getReader(),dec=new TextDecoder();let got=0,out='';
-  const pump=()=>rd.read().then(x=>{if(x.done){out+=dec.decode();return out;}got+=x.value.length;out+=dec.decode(x.value,{stream:true});(PEND[k].onp||(()=>{}))(got);return pump();});return pump();})
- .then(t=>{const j=JSON.parse(t);if(k==='dict'){window.__setDict&&__setDict(j.jd,j.kd);}else{hbIngest(j);}have.add(k);delete PEND[k];return true;})
- .catch(e=>{delete PEND[k];throw e;});
- PEND[k].onp=onp;return PEND[k];}
-let busy=null;
-window.lzEnsure=function(parts,title,minMs){parts=parts.map(String);const need=LITE?parts.filter(k=>!have.has(k)):[];if(!need.length)return Promise.resolve();
- const total=need.reduce((a,k)=>a+(SIZES[k]||1),0),gotM={},t0=Date.now();
- $('lzH').textContent=title||'正在加载……';$('lzM').textContent='';$('lzR').style.display='none';$('lzB').style.width='0';$('lzS').textContent='';$('lzT').textContent='';
- $('lzP').textContent=need.length?'正在下载 0%':'加载中……';let shown=false;const showT=setTimeout(()=>{shown=true;ov.classList.add('on');},300);
- const draw=()=>{const g=Object.values(gotM).reduce((a,b)=>a+b,0),pc=total?Math.min(99,Math.floor(g/total*100)):0;$('lzB').style.width=pc+'%';$('lzP').textContent='正在下载 '+pc+'%';const sec=(Date.now()-t0)/1000;const sp=sec>0.5?g/sec:0,lf=sp&&g<total?(total-g)/sp:0;$('lzS').textContent=mb(g)+' / '+mb(total)+(sp?' · '+(sp/1024).toFixed(0)+' KB/s':'');$('lzT').textContent='已用 '+sec.toFixed(1)+' 秒'+(lf>0.5?' · 预计还要 '+Math.ceil(lf)+' 秒':'');};
- let stall=null;const arm=()=>{clearTimeout(stall);stall=setTimeout(()=>{$('lzM').textContent='网络卡住了，15 秒没有收到数据。可以点下面重新加载。';$('lzR').style.display='block';},15000);};
- const minW=minMs==null?700:minMs;
- const fake=need.length?null:setInterval(()=>{const pc=Math.min(100,Math.round((Date.now()-t0)/minW*100));$('lzB').style.width=pc+'%';},50);
- if(need.length){arm();var tk=setInterval(draw,200);}
- const run=()=>Promise.all(need.map(k=>fetchPart(k,g=>{gotM[k]=g;draw();arm();})));
- return new Promise((ok,ng)=>{const go=()=>run().then(()=>{clearTimeout(stall);clearInterval(fake);if(tk){clearInterval(tk);draw();}$('lzB').style.width='100%';$('lzP').textContent=need.length?'完成，用时 '+((Date.now()-t0)/1000).toFixed(1)+' 秒':'完成';
-   clearTimeout(showT);if(!shown){ok();return;}setTimeout(()=>{ov.classList.remove('on');ok();},400);})
-  .catch(e=>{clearTimeout(stall);clearTimeout(showT);shown=true;ov.classList.add('on');if(tk)clearInterval(tk);$('lzM').textContent='下载失败（'+(e&&e.message||e)+'）。点下面重新加载。';$('lzR').style.display='block';});
-  $('lzR').onclick=()=>{$('lzR').style.display='none';$('lzM').textContent='';arm();go();};go();});};
+ rec.promise=fetch(url,ctl?{signal:ctl.signal}:undefined).then(res=>{live();if(!res.ok)throw new Error('HTTP '+res.status);const rd=res.body.getReader(),dec=new TextDecoder();let out='';
+  const pump=()=>rd.read().then(x=>{live();if(x.done){out+=dec.decode();return out;}rec.got+=x.value.length;out+=dec.decode(x.value,{stream:true});rec.listeners.forEach(fn=>fn(rec.got));return pump();});return pump();})
+ .then(t=>{live();const j=JSON.parse(t);if(k==='dict'){window.__setDict&&__setDict(j.jd,j.kd);}else{hbIngest(j);}have.add(k);delete PEND[k];return true;})
+ .catch(e=>{if(PEND[k]===rec)delete PEND[k];throw e;});
+ return rec.promise;
+}
+let lzTail=Promise.resolve();
+window.lzEnsure=function(parts,title,minMs){parts=[...new Set(parts.map(String))];if(!LITE||parts.every(k=>have.has(k)))return Promise.resolve();
+ const job=lzTail.then(()=>loadParts(parts,title));lzTail=job.catch(()=>{});return job;};
+function loadParts(parts,title){
+ if(parts.every(k=>have.has(k)))return Promise.resolve();
+ $('lzH').textContent=title||'正在加载……';let shown=false,run=0,stall=null,tk=null,showT=null;
+ const clear=()=>{clearTimeout(stall);clearTimeout(showT);clearInterval(tk);};
+ return new Promise(ok=>{
+  function go(retry){
+   const attempt=++run;clear();
+   const need=parts.filter(k=>!have.has(k)),gotM={},t0=Date.now(),total=need.reduce((a,k)=>a+(SIZES[k]||1),0);
+   if(retry)need.forEach(cancelPart);
+   $('lzM').textContent='';$('lzR').style.display='none';$('lzB').style.width='0';$('lzS').textContent='';$('lzT').textContent='';
+   $('lzP').textContent='正在下载 0%';
+   if(!shown)showT=setTimeout(()=>{if(attempt!==run)return;shown=true;ov.classList.add('on');},300);
+   const arm=()=>{clearTimeout(stall);stall=setTimeout(()=>{if(attempt!==run)return;$('lzM').textContent='网络卡住了，15 秒没有收到数据。可以点下面重新加载。';$('lzR').style.display='block';},15000);};
+   const draw=()=>{if(attempt!==run)return;const g=Object.values(gotM).reduce((a,b)=>a+b,0),pc=total?Math.min(99,Math.floor(g/total*100)):0;$('lzB').style.width=pc+'%';$('lzP').textContent='正在下载 '+pc+'%';const sec=(Date.now()-t0)/1000;const sp=sec>0.5?g/sec:0,lf=sp&&g<total?(total-g)/sp:0;$('lzS').textContent=mb(g)+' / '+mb(total)+(sp?' · '+(sp/1024).toFixed(0)+' KB/s':'');$('lzT').textContent='已用 '+sec.toFixed(1)+' 秒'+(lf>0.5?' · 预计还要 '+Math.ceil(lf)+' 秒':'');};
+   if(need.length){arm();tk=setInterval(draw,200);}
+   Promise.all(need.map(k=>fetchPart(k,g=>{if(attempt!==run)return;gotM[k]=g;draw();arm();}))).then(()=>{
+    if(attempt!==run)return;++run;clear();$('lzR').onclick=null;$('lzR').style.display='none';$('lzM').textContent='';
+    $('lzB').style.width='100%';$('lzP').textContent='完成，用时 '+((Date.now()-t0)/1000).toFixed(1)+' 秒';
+    if(!shown){ok();return;}setTimeout(()=>{ov.classList.remove('on');ok();},400);
+   }).catch(e=>{
+    if(attempt!==run)return;++run;clear();shown=true;ov.classList.add('on');
+    $('lzM').textContent='下载失败（'+(e&&e.message||e)+'）。点下面重新加载。';$('lzR').style.display='block';
+   });
+  }
+  $('lzR').onclick=()=>go(true);go(false);
+ });
+}
 /* 切等级：先显示进度条，需要的数据下完再进 */
 const tabs=$('worldTabs');
 if(tabs)tabs.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.wtab[data-w]');if(!b)return;const w=+b.dataset.w;if(w>S.unlockedMax||(w===S.world&&!S.kanaView))return;
@@ -32980,15 +33046,17 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
    if(k==='item'&&x&&x.__id){const b=ITEMS[x.__id];if(!b)throw new Error('missing '+x.__id);o.item=x.own?Object.assign(Object.create(b),x.own,{id:b.id}):b;}else o[k]=des(x);}return o;};
  const RK=s=>s&&s._rk?s.opts.badge:null;
  startStage=function(){STG=1;let r;try{r=_ssR.apply(this,arguments);}finally{STG=0;}
-  try{const s=SES,k=RK(s),R=(S.resume||{})[k];if(!s||!k||!R||!(R.i>0)||!(R.i<R.steps.length))return r;
+  try{const s=SES,k=RK(s),R=(S.resume||{})[k];if(!s||!k||!R||!Array.isArray(R.steps)||!Number.isInteger(R.i)||R.i<(R.v===2?0:1)||R.i>=R.steps.length)return r;
+   const c=R.steps[R.i],p=R.steps[R.i-1],answered=!!(c&&c.t==='q'&&c.done);
+   const i0=!answered&&c&&c.t==='q'&&c.lesson&&p&&(p.t==='learn'||p.t==='gsub')?R.i-1:R.i;
+   const resumeLabel=answered?`接着做（看第 ${i0+1} 步解析）`:`接着做（从第 ${i0+1} 步开始）`;
    $('quiz').scrollTop=0;
    $('quizIn').innerHTML=head()+`<div class="sttitle"><div class="stch">上次没做完</div><div class="stt" style="font-size:20px">${esc(k)}</div>
 <div class="stpl">上次做到第 ${R.i+1} / ${R.steps.length} 步${R.total?`，答对 ${R.right} / ${R.total} 题`:''}</div></div>
-<button class="btn main" id="rsGo">接着做（从第 ${R.i+1} 步开始）</button><div class="gap"></div><button class="btn" id="rsNew">从头开始</button>`;
+<button class="btn main" id="rsGo">${resumeLabel}</button><div class="gap"></div><button class="btn" id="rsNew">从头开始</button>`;
    bindCommon();{const pg=document.querySelector('#quizIn .qprog');if(pg)pg.style.visibility='hidden';}
-   $('rsGo').onclick=()=>{try{const st=des(R.steps);/* 12-03 糖糖「学习卡又没了」：停在学习卡后面紧跟的那道题（3 秒直觉、卡后检验）时，接着做从那张学习卡开始，不然重新进来直接答题看不到卡 */
-     let i0=R.i;{const c=st[i0],p=st[i0-1];if(c&&c.t==='q'&&c.lesson&&p&&(p.t==='learn'||p.t==='gsub'))i0--;}
-     st.forEach((x,j)=>{if(j<i0&&x.t==='q')x.done=true;else{delete x.done;x.tries=0;}});
+   $('rsGo').onclick=()=>{try{const st=des(R.steps);/* 已答题保留结果；未答卡后检验从对应卡恢复。旧断点继续按旧规则读。 */
+     st.forEach((x,j)=>{if(x.t!=='q')return;if(x.done||(R.v!==2&&j<i0)){x.done=true;delete x.repractice;}else{delete x.done;if(R.v!==2)x.tries=0;}});
      Object.assign(s,{steps:st,i:i0,right:R.right||0,total:R.total||0,et:R.et||0,er:R.er||0,lt:R.lt||{},learnedNow:R.ln||[]});showStep();}
     catch(e){console.error(e);delete S.resume[k];save();toast('上次的进度对不上了，从头开始');s.i=0;showStep();}};
    $('rsNew').onclick=()=>{delete S.resume[k];save();s.i=0;showStep();};}catch(e){console.error(e);}
@@ -33954,6 +34022,19 @@ explainHTML=function(q,c){
     N5 记下读音/写法/数字/音读做对，存档。
  4. 选项下面的小提示、题目区的翻译和语法（optTips / qAfter）。
  5. 这题刚答完：记下选了哪个、反馈区的样子（回看用）。 */
+/* 断点和判题结果一起保存；答完停在解析页也能恢复为已作答。 */
+function recordResume(s){
+  try{
+    const k=F.RK(s),x=s&&s.steps[s.i];
+    if(!k||!x||s._resumeFinished||!(s.i>0||s.total>0||x.done))return;
+    S.resume=S.resume||{};
+    const steps=F.ser(s.steps);
+    steps.forEach(step=>{if(step.t==='q'&&step.repractice){step.done=true;delete step.repractice;}});
+    S.resume[k]={v:2,i:s.i,steps,right:s.right,total:s.total,et:s.et,er:s.er,lt:{...s.lt},ln:s.learnedNow.slice(),t:Date.now()};
+    const ks=Object.keys(S.resume).sort((a,b)=>S.resume[b].t-S.resume[a].t);
+    ks.slice(4).forEach(x=>delete S.resume[x]);return true;
+  }catch(e){console.error(e);}
+}
 /* ansBase：判对错、金币、错题本，显示结果、按钮和解析 */
 function ansBase(st,i,btn){const s=SES,q=st.q,it=q.item;if(st.done)return;clearTimeout(st.tmr);
 const ok=i===q.ans,rw=s.opts.rewardEach??(10+5*(it.lv||0));
@@ -33987,11 +34068,12 @@ else{let pen=s.opts.retake?0:Math.min(S.gold,penMul(10+5*(it.lv||0)));S.gold-=pe
 else if(s.opts.rush){s.combo=ok?(s.combo||0)+1:0;if(ok){const c=addGold(Math.round(rw*(1+.25*(s.combo-1))),it.lv);msg=`✓ +${c}🪙 · 连击 ×${s.combo}`;tone('coin');}else{msg=i<0?'⏰ 时间到，连击断了':'✗ 答错了，连击断了';tone('virus');}}
 else{if(ok){const c=rw?addGold(rw,it.lv):0;msg=c?`✓ 答对了 +${c}🪙`:'✓ 答对了';tone('coin');}else{msg='✗ 答错了，已记进错题本';tone('virus');}}
 }
+st.lastChosen=i;recordResume(s);save();
 /* 结果下面紧跟「重做 + 继续」（早高峰只有「继续」），再下面是解析 */
 const lab=s.i+1>=s.steps.length?'完成':'继续';
 $('qfb').innerHTML=`<div class="story" style="border-left-color:${ok?'var(--ok)':'var(--virus)'}"><b>${msg}</b></div>`+(s.opts.rush?`<button class="btn main" id="qNext">${lab}</button>`:`<div class="qnav-row"><button type="button" class="btn qretry-btn" data-qrepractice="1">🔄 重做</button><button class="btn main" id="qNext">${lab}</button></div>`)+explainHTML(q,i);
 $('qfb').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>speak(b.dataset.say));
-$('qNext').onclick=()=>{s.i++;showStep();};save();renderTop();}
+$('qNext').onclick=()=>{s.i++;showStep();};renderTop();}
 /* ansRedo：「重做」进来的，回看重练不计分 */
 function ansRedo(s,st,i,btn){const q=st.q,ok=i===q.ans;
  st.done=true;
@@ -34141,9 +34223,7 @@ showStep=function(){const s=SES,x=s&&s.steps&&s.steps[s.i];
  stepPage();
  F.kick();
  /* 存中途进度（断点续做） */
- try{const s=SES,k=F.RK(s);if(k&&s.i>0&&s.i<s.steps.length){S.resume=S.resume||{};
-   S.resume[k]={i:s.i,steps:F.ser(s.steps),right:s.right,total:s.total,et:s.et,er:s.er,lt:s.lt,ln:s.learnedNow,t:Date.now()};
-   const ks=Object.keys(S.resume).sort((a,b)=>S.resume[b].t-S.resume[a].t);ks.slice(4).forEach(x=>delete S.resume[x]);save();}}catch(e){console.error(e);}
+ if(recordResume(SES))save();
  stepLearnLabel();
  /* 学习卡的折叠块挪到按钮下面；N3/N5 的按钮写明接下来考什么 */
  try{const w=$('quizIn').querySelector('.lcwrap'),nb=$('qNext');if(w&&nb&&nb.parentElement)nb.insertAdjacentElement('afterend',w);}catch(e){console.error(e);}try{const s=SES,st=s&&s.steps[s.i];if(st&&st.t==='learn'){const it=ITEMS[st.id],b=$('qNext');let j=s.i+1;while(s.steps[j]&&s.steps[j].t==='gsub')j++;const nx=s.steps[j];
@@ -34347,7 +34427,7 @@ ${ok?'':'<div class="story" style="border-left-color:var(--virus)">招牌上的�
 finishSession=function(){const s=SES,pi=s&&s.partInfo;
  if(pi&&pi.k<pi.P)return finPartMid(s);
  const k=s&&s.opts&&s.opts.quizKey,was=!!(k&&S.quizDone[k]);
- try{const rk=F.RK(SES);if(rk&&S.resume){delete S.resume[rk];save();}}catch(e){}
+ try{const rk=F.RK(s);if(rk){s._resumeFinished=true;if(S.resume){delete S.resume[rk];save();}}}catch(e){}
  try{if(s&&s.opts.story&&!s.opts.story.only){delete stS().cp;save();}}catch(e){}
  finStory(pi);
  try{if(s&&s.steps&&s.steps.length>0&&!s.opts.rush&&!(s.opts.story&&s.opts.story.only)&&$('quizIn')){const nxt=$('qNext');

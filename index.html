@@ -26,7 +26,7 @@ a{color:#9fc3ff}
 </div>
 <script>
 (function(){
-var VER='d8924e7059',SZ={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487, "lite": 2956615};
+var VER='247ad7192c',SZ={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487, "lite": 2960189};
 var $=function(i){return document.getElementById(i)};
 function go(){location.replace('game.html?v='+VER);}
 if(location.protocol==='file:'||!window.fetch||!window.TextDecoder||!window.ReadableStream){go();return;}
@@ -40,7 +40,7 @@ try{var S=JSON.parse(localStorage.getItem('tomoshibi_v2')||'null');
 var need=Object.keys(lv).sort();
 var list=[{k:'lite',u:'lite.html'}].concat(need.map(function(k){return{k:k,u:'hb'+k+'.json'}}));
 var TOTAL=list.reduce(function(a,x){return a+(SZ[x.k]||1)},0);
-var ctl=null,stallT=null,got={},t0=0,MIN=2000;
+var gen=0,ctl=null,stallT=null,got={},t0=0,MIN=2000;
 function mb(n){return (n/1048576).toFixed(1)+' MB'}
 function sum(){var s=0;for(var k in got)s+=got[k];return s}
 function stall(){$('m').textContent='网络卡住了，已经 15 秒没有收到数据。国内连这个网站有时会卡，点下面重新加载试试。';$('r').style.display='block';}
@@ -51,31 +51,36 @@ function draw(){var g=sum(),pc=Math.min(99,Math.floor(g/TOTAL*100)),sec=(Date.no
  $('s').textContent=mb(g)+' / '+mb(TOTAL)+(sp?' · '+(sp/1024).toFixed(0)+' KB/s':'');
  $('tm').textContent='已用 '+sec.toFixed(1)+' 秒'+(left>0.5?' · 预计还要 '+Math.ceil(left)+' 秒':'');
  if(sec>12&&!$('m').textContent)$('m').textContent='网慢的话请稍等，下载过一次之后会快很多。';}
-function get(x){return fetch(x.u+'?v='+VER,ctl?{signal:ctl.signal}:{}).then(function(res){
+function get(x,run){return fetch(x.u+'?v='+VER,ctl?{signal:ctl.signal}:{}).then(function(res){
+  if(run!==gen)return '';
   if(!res.ok)throw new Error(x.u+' HTTP '+res.status);
   var rd=res.body.getReader(),dec=new TextDecoder('utf-8'),parts=[];got[x.k]=0;
   function pump(){return rd.read().then(function(y){
+   if(run!==gen)return '';
    if(y.done){parts.push(dec.decode());return parts.join('');}
    got[x.k]+=y.value.length;parts.push(dec.decode(y.value,{stream:true}));arm();draw();return pump();});}
   return pump();});}
 function start(){
+ var run=++gen; // invalidate old progress and handlers before aborting
+ try{ctl&&ctl.abort();}catch(e){}clearTimeout(stallT);clearInterval(window.__tk);
  $('r').style.display='none';$('m').textContent='';got={};t0=Date.now();
  try{ctl=new AbortController();}catch(e){ctl=null;}
  arm();draw();clearInterval(window.__tk);window.__tk=setInterval(draw,200);
- Promise.all(list.map(get)).then(function(r){
-  clearTimeout(stallT);clearInterval(window.__tk);draw();var dl=(Date.now()-t0)/1000;
+ Promise.all(list.map(function(x){return get(x,run);})).then(function(r){
+  if(run!==gen)return;
+  $('r').style.display='none';clearTimeout(stallT);clearInterval(window.__tk);draw();var dl=(Date.now()-t0)/1000;
   var html=r[0],pre={};for(var i=1;i<r.length;i++)pre[need[i-1]]=r[i];
   var inj='<script>window.__HBPRE={'+need.map(function(k,i){return JSON.stringify(k)+':'+pre[k].replace(/<\//g,'<\\/')}).join(',')+'};<\/script>';
   var h=html.indexOf('<head>');html=h<0?inj+html:html.slice(0,h+6)+inj+html.slice(h+6);
   /* 进度条走满再进，至少看得到两秒 */
   var left=Math.max(0,MIN-(Date.now()-t0)),t1=Date.now(),from=Math.min(99,Math.floor(sum()/TOTAL*100));
-  var iv=setInterval(function(){var f=left?Math.min(1,(Date.now()-t1)/left):1;$('b').style.width=(from+(100-from)*f)+'%';
+  var iv=setInterval(function(){if(run!==gen){clearInterval(iv);return;}var f=left?Math.min(1,(Date.now()-t1)/left):1;$('b').style.width=(from+(100-from)*f)+'%';
    $('p').textContent=f<1?'正在下载 '+Math.floor(from+(100-from)*f)+'%':'下载完成，用时 '+dl.toFixed(1)+' 秒，正在打开……';
-   if(f>=1){clearInterval(iv);setTimeout(function(){document.open();document.write(html);document.close();},120);}},40);
- }).catch(function(e){clearTimeout(stallT);clearInterval(window.__tk);if(e&&e.name==='AbortError')return;
+   if(f>=1){clearInterval(iv);setTimeout(function(){if(run!==gen)return;document.open();document.write(html);document.close();},120);}},40);
+ }).catch(function(e){if(run!==gen)return;clearTimeout(stallT);clearInterval(window.__tk);if(e&&e.name==='AbortError')return;
   $('m').innerHTML='下载失败（'+(e&&e.message||e)+'）。点下面重新加载，或者<a href="game.html?v='+VER+'">打开完整版</a>。';$('r').style.display='block';});
 }
-$('r').onclick=function(){try{ctl&&ctl.abort();}catch(e){}start();};
+$('r').onclick=start;
 start();
 })();
 </script>
