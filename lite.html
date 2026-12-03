@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><script>window.__LITE=1;window.__LITE_VER="5da39e5339";window.__LITE_SIZES={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487};</script>
+<head><script>window.__LITE=1;window.__LITE_VER="26692f1ad3";window.__LITE_SIZES={"1": 474214, "2": 1293466, "3": 1702159, "dict": 568487};</script>
 <meta charset="UTF-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -9932,6 +9932,22 @@ const st=document.createElement('style');st.textContent=`.coreBox{margin-top:12p
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /* ICONS:BEGIN 自绘图标（代替 emoji，各种手机显示一致） */
 (function(){
 /* 游戏自绘线条图标：24×24，金色描边，统一在各种手机上的样子 */
@@ -10709,12 +10725,14 @@ const HBQ=window.HBQ=(()=>{const on=lv=>lv>=0&&lv<=3,KJ=/[一-龯々]/g,isKJ=w=>
   if(type==='read'){const sk=b=>isKJ(b.word)&&(b.word.match(KJ)||[]).some(c=>it.word.includes(c))&&Math.abs(b.reading.length-it.reading.length)<=1;const r1=take(it,1,sk),fk=fakes(it.reading).filter(f=>!r1.some(b=>b.reading===f[0])).slice(0,3-r1.length),rs=r1.concat(take(it,3-fk.length-r1.length,b=>isKJ(b.word)&&!fk.some(f=>f[0]===b.reading),r1.map(b=>b.id)));
    return Object.assign(base,{title:`「${it.word}」怎么读？`,big:it.word,options:[it.reading,...fk.map(f=>f[0]),...rs.map(o=>o.reading)],ans:0,first:it.reading[0],fake:fk.filter(f=>!Object.values(ITEMS).some(w=>w.kind==='w'&&w.reading===f[0]&&w.word!==it.word)).map(f=>f[0]),/* 12-03：不存在的读音，点选项时不给 ▶（见 optWord） */
     why:[`「${it.word}」读作 ${it.reading}，意思是${it.meaning}。`,...fk.map(f=>{/* 12-03：改出来的假读音碰巧是别的词（しょうだん＝商談），不能再说「没有这个读法」，下面的例句也是那个词的 */const rw=Object.values(ITEMS).find(w=>w.kind==='w'&&w.reading===f[0]&&w.word!==it.word);return `${rw?`这是「${rw.word}」（${rw.meaning}）的读音，不是「${it.word}」，差在${f[1]}。`:`没有这个读法，差在${f[1]}。`}${readWhy(it,f[0],f[1])}「${it.word}」读 ${it.reading}。`;}),...rs.map(o=>`这是「${o.word}」的读音。`)]});}
-  if(type==='mean'){const os=take(it,3);return Object.assign(base,{title:`「${it.word}」是什么意思？`,big:it.word,options:[it.meaning,...os.map(o=>o.meaning)],ans:0,why:[A,...os.map(o=>`这是「${o.word}」（${o.reading}）的意思。`)]});}
-  if(type==='rev'){const os=take(it,3);return Object.assign(base,{title:`哪一个是「${it.meaning}」？`,options:[it.word,...os.map(o=>o.word)],ans:0,why:[A,...os.map(o=>`「${o.word}」（${o.reading}）是${o.meaning}。`)]});}
+  /* 12-03 糖糖又截到一组近义词（お得＝划算 / 買い得＝买得便宜）：同一个汉字的词意思常常相近，文字比对抓不全。考意思的题（意思、选词、配对）不再用和答案共用汉字的词当干扰项；读音、写法、易混题照旧用同字词 */
+  const diffKJ=b=>!(b.word.match(KJ)||[]).some(c=>it.word.includes(c));
+  if(type==='mean'){const os=take(it,3,diffKJ);return Object.assign(base,{title:`「${it.word}」是什么意思？`,big:it.word,options:[it.meaning,...os.map(o=>o.meaning)],ans:0,why:[A,...os.map(o=>`这是「${o.word}」（${o.reading}）的意思。`)]});}
+  if(type==='rev'){const os=take(it,3,diffKJ);return Object.assign(base,{title:`哪一个是「${it.meaning}」？`,options:[it.word,...os.map(o=>o.word)],ans:0,why:[A,...os.map(o=>`「${o.word}」（${o.reading}）是${o.meaning}。`)]});}
   if(type==='form'){const fit=b=>isKJ(b.word)&&Math.abs(b.word.length-it.word.length)<=1&&!it.word.includes(b.word)&&!b.word.includes(it.word);let os=take(it,3,b=>fit(b)&&(b.word.match(KJ)||[]).some(c=>it.word.includes(c)));if(os.length<3)os=os.concat(take(it,3-os.length,fit,os.map(o=>o.id)));if(os.length<3)os=os.concat(take(it,3-os.length,b=>isKJ(b.word),os.map(o=>o.id)));
    return Object.assign(base,{title:`「${it.reading}」（${it.meaning}）写成汉字是哪个？`,options:[it.word,...os.map(o=>o.word)],ans:0,why:[A,...os.map(o=>`「${o.word}」读 ${o.reading}，是${o.meaning}。`)]});}
   /* 12-03 糖糖：配对题原来让一个错词配上正确答案的意思，屏幕上两个选项意思一样，看着像同义词。现在三个错词轮流配别人的意思（四个意思各不相同），三个错词两两也不能同义，否则错配会碰巧是对的 */
-  if(type==='pair'){const os=near(it),pk=[];for(const o of [...shuffle(os.slice(0,6)),...os.slice(6)])if(pk.length<3&&pk.every(p=>!synI(p,o)))pk.push(o);if(pk.length<3)return wq(it,'rev');const ms=[pk[1].meaning,pk[2].meaning,pk[0].meaning];
+  if(type==='pair'){const os=near(it).filter(diffKJ),pk=[];for(const o of [...shuffle(os.slice(0,6)),...os.slice(6)])if(pk.length<3&&pk.every(p=>!synI(p,o)))pk.push(o);if(pk.length<3)return wq(it,'rev');const ms=[pk[1].meaning,pk[2].meaning,pk[0].meaning];
    return Object.assign(base,{type:'pair',one:true,title:'哪一组的词和意思对得上？',options:[`${it.word} ＝ ${it.meaning}`,...pk.map((o,i)=>`${o.word} ＝ ${ms[i]}`)],ans:0,why:[A,...pk.map(o=>`「${o.word}」（${o.reading}）其实是${o.meaning}。`)]});}
   let B=sibOf(it,type==='sib2');if(type==='sib2')type='sib';if(!B&&type==='tf')B=near(it)[0];if(!B)return null;const Bs=`「${B.word}」（${B.reading}）＝${B.meaning}。`;
   if(type==='sib'){const os=take(B,2,null,[it.id]);return Object.assign(base,{focus:B,zh:B.meaning,title:`易混 · 别和「${it.word}」弄混：「${B.word}」是什么意思？`,big:B.word,options:[B.meaning,it.meaning,...os.map(o=>o.meaning)],ans:0,
@@ -11043,8 +11061,10 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 <div class="stpl">上次做到第 ${R.i+1} / ${R.steps.length} 步${R.total?`，答对 ${R.right} / ${R.total} 题`:''}</div></div>
 <button class="btn main" id="rsGo">接着做（从第 ${R.i+1} 步开始）</button><div class="gap"></div><button class="btn" id="rsNew">从头开始</button>`;
    bindCommon();{const pg=document.querySelector('#quizIn .qprog');if(pg)pg.style.visibility='hidden';}
-   $('rsGo').onclick=()=>{try{const st=des(R.steps);st.forEach((x,j)=>{if(j<R.i&&x.t==='q')x.done=true;else{delete x.done;x.tries=0;}});
-     Object.assign(s,{steps:st,i:R.i,right:R.right||0,total:R.total||0,et:R.et||0,er:R.er||0,lt:R.lt||{},learnedNow:R.ln||[]});showStep();}
+   $('rsGo').onclick=()=>{try{const st=des(R.steps);/* 12-03 糖糖「学习卡又没了」：停在学习卡后面紧跟的那道题（3 秒直觉、卡后检验）时，接着做从那张学习卡开始，不然重新进来直接答题看不到卡 */
+     let i0=R.i;{const c=st[i0],p=st[i0-1];if(c&&c.t==='q'&&c.lesson&&p&&(p.t==='learn'||p.t==='gsub'))i0--;}
+     st.forEach((x,j)=>{if(j<i0&&x.t==='q')x.done=true;else{delete x.done;x.tries=0;}});
+     Object.assign(s,{steps:st,i:i0,right:R.right||0,total:R.total||0,et:R.et||0,er:R.er||0,lt:R.lt||{},learnedNow:R.ln||[]});showStep();}
     catch(e){console.error(e);delete S.resume[k];save();toast('上次的进度对不上了，从头开始');s.i=0;showStep();}};
    $('rsNew').onclick=()=>{delete S.resume[k];save();s.i=0;showStep();};}catch(e){console.error(e);}
   return r;};
