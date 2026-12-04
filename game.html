@@ -29047,6 +29047,9 @@ const res={t:'',r:jr,alt:[],src:'',rsrc:'词典'};try{const m=await mmLookup(w);
 /* LAZY:BEGIN 分批加载：网站轻量版开局只带有进度的等级，其余等级和词典用到时再下载；切换等级都显示进度条 */
 (function(){
 const LITE=!!window.__LITE,VER=window.__LITE_VER||'',SIZES=window.__LITE_SIZES||{};
+/* 离线缓存（12-04 糖糖「加一个离线缓存」）：从网站打开时，开局 3 秒后登记 sw.js（带版本号），把入口页、游戏本体、题库、词典存进手机，没网也能打开。
+   等 3 秒是让开局要下的先下完，sw.js 再存时直接用已经下好的，不重复下载。程序在 tools/sw.js */
+if(LITE&&VER&&window.isSecureContext&&'serviceWorker' in navigator&&/^https?:$/.test(location.protocol))setTimeout(()=>{navigator.serviceWorker.register('sw.js?v='+VER).catch(()=>{});},3000);
 const have=new Set(LITE?Object.keys(window.__HBPRE||{}).map(String):['1','2','3','dict']);
 const PEND={};window.lzHave=have;
 const st=document.createElement('style');st.textContent=`#lzOv{position:fixed;inset:0;z-index:140;background:var(--nv-060914-90);display:none;align-items:center;justify-content:center;padding:28px}
